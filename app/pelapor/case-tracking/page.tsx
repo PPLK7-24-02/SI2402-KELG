@@ -3,10 +3,12 @@ import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import CaseTrackingClient from "./case-tracking-client";
+import SidebarPelapor from "../components/SidebarPelapor";
 
 export const metadata = {
   title: "Lacak Status Laporan | SAFE SPACE",
-  description: "Pantau status dan perkembangan laporan yang Anda kirim melalui SAFE SPACE.",
+  description:
+    "Pantau status dan perkembangan laporan yang Anda kirim melalui SAFE SPACE.",
 };
 
 export interface LaporanPelaporTracking {
@@ -15,7 +17,13 @@ export interface LaporanPelaporTracking {
   kategori: string;
   tanggalLaporan: string;
   waktuLaporanFormatted: string;
-  status: "DITERIMA" | "DIVERIFIKASI" | "DITANGANI" | "SELESAI" | "TIDAK_VALID" | string;
+  status:
+    | "DITERIMA"
+    | "DIVERIFIKASI"
+    | "DITANGANI"
+    | "SELESAI"
+    | "TIDAK_VALID"
+    | string;
   tingkatUrgensi: string;
   jenisLaporan: string;
   lokasiGedung: string;
@@ -30,7 +38,6 @@ export interface LaporanPelaporTracking {
   }>;
 }
 
-// Data fallback realistis yang sesuai dengan mockup jika DB belum memiliki data untuk user saat ini
 const SAMPLE_MOCKUP_REPORTS: LaporanPelaporTracking[] = [
   {
     idLaporan: "rep-001",
@@ -43,7 +50,8 @@ const SAMPLE_MOCKUP_REPORTS: LaporanPelaporTracking[] = [
     jenisLaporan: "REGULER",
     lokasiGedung: "Gedung Tokong Nanas",
     lokasiArea: "Lantai 2",
-    kronologi: "Perundungan secara terus-menerus dan intimidasi di area kampus.",
+    kronologi:
+      "Perundungan secara terus-menerus dan intimidasi di area kampus.",
     updatedAt: "2025-02-24T15:40:00.000Z",
     riwayat: [
       {
@@ -77,7 +85,8 @@ const SAMPLE_MOCKUP_REPORTS: LaporanPelaporTracking[] = [
     jenisLaporan: "REGULER",
     lokasiGedung: "Gedung Grha Korporat",
     lokasiArea: "Lantai 1",
-    kronologi: "Pelecehan verbal dan ucapan tidak pantas di selasar gedung.",
+    kronologi:
+      "Pelecehan verbal dan ucapan tidak pantas di selasar gedung.",
     updatedAt: "2025-02-14T14:20:00.000Z",
     riwayat: [
       {
@@ -105,7 +114,8 @@ const SAMPLE_MOCKUP_REPORTS: LaporanPelaporTracking[] = [
     jenisLaporan: "REGULER",
     lokasiGedung: "Gedung Damar",
     lokasiArea: "Lantai 3",
-    kronologi: "Tindakan perlakuan diskriminatif dalam kegiatan organisasi.",
+    kronologi:
+      "Tindakan perlakuan diskriminatif dalam kegiatan organisasi.",
     updatedAt: "2025-02-05T16:00:00.000Z",
     riwayat: [
       {
@@ -161,7 +171,6 @@ export default async function CaseTrackingPage() {
   let userReports: LaporanPelaporTracking[] = [];
 
   try {
-    // AC-03: Hanya mengambil laporan milik pelapor yang sedang login
     const dbReports = await prisma.laporan.findMany({
       where: {
         pelaporId: userId,
@@ -186,7 +195,6 @@ export default async function CaseTrackingPage() {
             area: true,
           },
         },
-        // AC-04: Sembunyikan catatan internal PPKS (hanya ambil jenisAktivitas, statusBaru, createdAt)
         riwayatPenanganan: {
           orderBy: {
             createdAt: "asc",
@@ -210,7 +218,9 @@ export default async function CaseTrackingPage() {
         nomorKasus: item.nomorKasus,
         kategori: item.kategori.nama,
         tanggalLaporan: item.createdAt.toISOString(),
-        waktuLaporanFormatted: formatIndonesianDate(new Date(item.createdAt)),
+        waktuLaporanFormatted: formatIndonesianDate(
+          new Date(item.createdAt)
+        ),
         status: item.status,
         tingkatUrgensi: item.tingkatUrgensi,
         jenisLaporan: item.jenis,
@@ -226,18 +236,22 @@ export default async function CaseTrackingPage() {
         })),
       }));
     } else {
-      // Jika pelapor belum memiliki laporan di DB, berikan fallback data representatif sesuai mockup
       userReports = SAMPLE_MOCKUP_REPORTS;
     }
   } catch (err) {
-    console.warn("[CASE_TRACKING] Error fetching reports from DB, fallback to mockup data:", err);
+    console.warn(
+      "[CASE_TRACKING] Error fetching reports from DB, fallback to mockup data:",
+      err
+    );
     userReports = SAMPLE_MOCKUP_REPORTS;
   }
 
   const currentUser = {
     name: session.user.name || "Nadia Putri",
     email: session.user.email || "pelapor@telkomuniversity.ac.id",
-    jenisPengguna: (session.user as { jenisPengguna?: string }).jenisPengguna || "Mahasiswa",
+    jenisPengguna:
+      (session.user as { jenisPengguna?: string }).jenisPengguna ||
+      "Mahasiswa",
     initials: (session.user.name || "Nadia Putri")
       .split(" ")
       .slice(0, 2)
@@ -246,5 +260,18 @@ export default async function CaseTrackingPage() {
       .toUpperCase(),
   };
 
-  return <CaseTrackingClient reports={userReports} user={currentUser} />;
+  return (
+    <div className="flex min-h-screen overflow-x-hidden bg-[#f3f6fa] text-[#193652]">
+      <SidebarPelapor
+        emergencyReport={{ path: "/emergency-report" }}
+      />
+
+      <main className="min-w-0 flex-1">
+        <CaseTrackingClient
+          reports={userReports}
+          user={currentUser}
+        />
+      </main>
+    </div>
+  );
 }

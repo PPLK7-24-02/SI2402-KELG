@@ -114,7 +114,7 @@ const validData = {
   kategoriId: "kategori-001",
   lokasiId: "lokasi-001",
   kronologi: "Terjadi tindakan kekerasan verbal.",
-  waktuKejadian: "2026-11-10T10:30:00.000Z",
+  waktuKejadian: "2020-11-10T10:30:00.000Z",
   detailLokasi: "Gedung A lantai 2",
   keteranganTambahan: "Keterangan tambahan laporan.",
   isAnonim: "false",
@@ -284,6 +284,17 @@ describe("WHITE BOX TESTING - US-01 FORMULIR PELAPORAN KASUS", () => {
   // TS05 - FORMAT TANGGAL SALAH
   it("TS05 - Menolak format waktu kejadian tidak valid", async () => {
     const response = await sendReport({ waktuKejadian: "31-99-2026" });
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body.success).toBe(false);
+    expectFieldError(body, "waktuKejadian");
+    expect(laporanMock).not.toHaveBeenCalled();
+  });
+
+  it("TS05a - Menolak waktu kejadian di masa depan", async () => {
+    const futureDateTime = new Date(Date.now() + 60_000).toISOString();
+    const response = await sendReport({ waktuKejadian: futureDateTime });
     const body = await response.json();
 
     expect(response.status).toBe(400);

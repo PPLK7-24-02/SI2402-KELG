@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import {
   BookOpen,
@@ -28,7 +29,21 @@ type SidebarPelaporProps = {
 type PelaporHeaderProps = {
   title?: string;
   name?: string | null;
+  userType?: string;
   notificationCount?: number;
+  notificationReaderId?: string;
+  notificationHref?: string;
+  initialNotifications?: PelaporNotification[];
+  fetchNotifications?: () => Promise<PelaporNotification[]>;
+  pollIntervalMs?: number;
+};
+
+export type PelaporNotification = {
+  id: string;
+  type: "created" | "status";
+  caseId: string;
+  status?: string;
+  createdAt: string;
 };
 
 // ======================================================
@@ -67,6 +82,73 @@ function getInitials(name: string) {
     .join("");
 }
 
+function formatNotificationDate(value: string) {
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(value));
+}
+
+const notificationStatusLabels: Record<string, string> = {
+  DITERIMA: "Diterima",
+  REVIEW: "Dalam Review",
+  DIVERIFIKASI: "Diverifikasi",
+  DITANGANI: "Ditangani",
+  SELESAI: "Selesai",
+  TIDAK_VALID: "Tidak Valid",
+  DITUTUP: "Ditutup",
+};
+
+const EMPTY_NOTIFICATIONS: PelaporNotification[] = [];
+const READ_NOTIFICATIONS_EVENT = "safespace:pelapor-notifications-read";
+
+function notificationSignature(items: PelaporNotification[]) {
+  return items.map((item) => `${item.id}:${item.createdAt}`).join("|");
+}
+
+function subscribeToReadNotifications(
+  storageKey: string | null,
+  onStoreChange: () => void,
+) {
+  if (!storageKey) return () => {};
+
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === storageKey) onStoreChange();
+  };
+  window.addEventListener("storage", handleStorage);
+  window.addEventListener(READ_NOTIFICATIONS_EVENT, onStoreChange);
+
+  return () => {
+    window.removeEventListener("storage", handleStorage);
+    window.removeEventListener(READ_NOTIFICATIONS_EVENT, onStoreChange);
+  };
+}
+
+function getReadNotificationsSnapshot(storageKey: string | null) {
+  if (!storageKey) return "[]";
+  try {
+    return window.localStorage.getItem(storageKey) ?? "[]";
+  } catch {
+    return "__unavailable__";
+  }
+}
+
+function getReadNotificationIds(snapshot: string) {
+  if (snapshot === "__unavailable__") return new Set<string>();
+
+  try {
+    const values: unknown = JSON.parse(snapshot);
+    if (Array.isArray(values) && values.every((value) => typeof value === "string")) {
+      return new Set(values);
+    }
+  } catch {
+    return new Set<string>();
+  }
+
+  return new Set<string>();
+}
+
 // ======================================================
 // HEADER PELAPOR
 // ======================================================
@@ -74,8 +156,83 @@ function getInitials(name: string) {
 export function PelaporHeader({
   title = "Dashboard Saya",
   name,
-  notificationCount = 0,
+  userType = "Pelapor",
+  notificationCount,
+  notificationReaderId,
+  notificationHref = "/pelapor/notifikasi",
+  initialNotifications = EMPTY_NOTIFICATIONS,
+  fetchNotifications,
+  pollIntervalMs = 15000,
 }: PelaporHeaderProps) {
+  const displayName = name?.trim() || "Memuat akun";
+  const [isOpen, setIsOpen] = useState(false);
+  const readStorageKey = notificationReaderId
+    ? `safespace:pelapor:notifications-read:${notificationReaderId}`
+    : null;
+  const readSnapshot = useSyncExternalStore(
+    (onStoreChange) =>
+      subscribeToReadNotifications(readStorageKey, onStoreChange),
+    () => getReadNotificationsSnapshot(readStorageKey),
+    () => "[]",
+  );
+  const readNotificationIds = getReadNotificationIds(readSnapshot);
+  const initialSignature = notificationSignature(initialNotifications);
+  const [notificationState, setNotificationState] = useState({
+    signature: initialSignature,
+    items: initialNotifications,
+  });
+  const notifications =
+    notificationState.signature === initialSignature
+      ? notificationState.items
+      : initialNotifications;
+  const [pollError, setPollError] = useState("");
+  const unreadCount = notificationReaderId
+    ? notifications.filter((item) => !readNotificationIds.has(item.id)).length
+    : notificationCount ?? notifications.length;
+
+  useEffect(() => {
+    if (!fetchNotifications) return;
+
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const latest = await fetchNotifications();
+        if (!cancelled) {
+          setNotificationState({
+            signature: initialSignature,
+            items: latest,
+          });
+          setPollError("");
+        }
+      } catch {
+        if (!cancelled) {
+          setPollError("Notifikasi belum dapat diperbarui. Coba muat ulang.");
+        }
+      }
+    };
+
+    const interval = setInterval(() => void poll(), pollIntervalMs);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [fetchNotifications, initialSignature, pollIntervalMs]);
+
+  function markNotificationAsRead(notificationId: string) {
+    if (!readStorageKey || readNotificationIds.has(notificationId)) return;
+
+    try {
+      window.localStorage.setItem(
+        readStorageKey,
+        JSON.stringify([...readNotificationIds, notificationId]),
+      );
+      window.dispatchEvent(new Event(READ_NOTIFICATIONS_EVENT));
+      setPollError("");
+    } catch {
+      setPollError("Status baca notifikasi tidak dapat disimpan di browser ini.");
+    }
+  }
+
   return (
     <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-[#e5ebf1] bg-white px-4 py-3 sm:gap-4 sm:px-8">
       {/* Logo dan Judul */}
@@ -102,32 +259,117 @@ export function PelaporHeader({
 
       {/* Notifikasi dan Profil */}
       <div className="ml-auto flex items-center gap-3 sm:gap-4">
-        {/* Notifikasi */}
-        <Link
-          href="/pelapor/notifikasi"
-          aria-label={`Notifikasi, ${notificationCount} belum dibaca`}
-          className="relative rounded-full p-2 text-slate-500 transition hover:bg-slate-50"
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="h-[18px] w-[18px]"
+        <div className="relative">
+          <button
+            type="button"
+            aria-label={`Notifikasi, ${unreadCount} belum dibaca`}
+            aria-expanded={isOpen}
+            aria-haspopup="dialog"
+            onClick={() => setIsOpen((open) => !open)}
+            className="relative rounded-full p-2 text-slate-500 transition hover:bg-slate-50 hover:text-[#0d8277]"
           >
-            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-            <path d="M10 21h4" />
-          </svg>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-[18px] w-[18px]"
+            >
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+              <path d="M10 21h4" />
+            </svg>
+            {unreadCount > 0 && (
+              <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-rose-500" />
+            )}
+          </button>
 
-          {notificationCount > 0 && (
-            <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[8px] font-bold text-white">
-              {notificationCount > 9 ? "9+" : notificationCount}
-            </span>
+          {isOpen && (
+            <div
+              role="dialog"
+              aria-label="Notifikasi terbaru"
+              className="absolute right-0 top-full z-50 mt-2 w-[320px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-md border border-[#dfe7ed] bg-white shadow-xl"
+            >
+              <div className="flex items-center justify-between border-b border-[#edf1f4] px-4 py-3">
+                <p className="text-[11px] font-extrabold text-[#193652]">
+                  Notifikasi terbaru
+                </p>
+                <span className="text-[9px] text-slate-400">
+                  {notifications.length} notifikasi
+                </span>
+              </div>
+              {pollError && (
+                <p role="alert" className="px-4 py-2 text-[10px] text-rose-700">
+                  {pollError}
+                </p>
+              )}
+              <div className="max-h-80 overflow-y-auto">
+                {notifications.length === 0 ? (
+                  <p className="px-4 py-7 text-center text-[11px] text-slate-500">
+                    Belum ada notifikasi.
+                  </p>
+                ) : (
+                  notifications.slice(0, 5).map((notification) => (
+                    <button
+                      type="button"
+                      key={notification.id}
+                      onClick={() => markNotificationAsRead(notification.id)}
+                      aria-pressed={readNotificationIds.has(notification.id)}
+                      className={`w-full border-b border-slate-50 px-4 py-3 text-left last:border-b-0 hover:bg-[#f5fbfa] ${
+                        readNotificationIds.has(notification.id)
+                          ? ""
+                          : "bg-[#f5fbfa]"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-[11px] font-bold text-[#193652]">
+                          {notification.type === "created"
+                            ? "Laporan berhasil dibuat"
+                            : "Status laporan diperbarui"}
+                        </p>
+                        <time
+                          dateTime={notification.createdAt}
+                          className="shrink-0 text-[9px] text-slate-400"
+                        >
+                          {formatNotificationDate(notification.createdAt)}
+                        </time>
+                      </div>
+                      <p className="mt-1 text-[10px] leading-4 text-slate-600">
+                        {notification.type === "created" ? (
+                          <>
+                            ID kasus{" "}
+                            <span className="font-bold text-[#193652]">
+                              {notification.caseId}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="font-bold text-[#193652]">
+                              {notification.caseId}
+                            </span>{" "}
+                            →{" "}
+                            {notificationStatusLabels[notification.status ?? ""] ??
+                              notification.status ??
+                              "diperbarui"}
+                          </>
+                        )}
+                      </p>
+                    </button>
+                  ))
+                )}
+              </div>
+              <Link
+                href={notificationHref}
+                onClick={() => setIsOpen(false)}
+                className="block border-t border-[#edf1f4] px-4 py-3 text-center text-[10px] font-bold text-[#25877e] transition hover:bg-[#f5fbfa]"
+              >
+                Lihat semua notifikasi
+              </Link>
+            </div>
           )}
-        </Link>
+        </div>
 
         <span className="h-6 border-l border-slate-200" />
 
@@ -135,17 +377,15 @@ export function PelaporHeader({
         <details className="group relative">
           <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg p-1.5 transition hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#e6f4f2] text-[10px] font-bold text-[#0d8277]">
-              {name ? getInitials(name) : "—"}
+              {name?.trim() ? getInitials(displayName) : "—"}
             </span>
 
             <span className="hidden text-left sm:block">
               <span className="block max-w-[150px] truncate text-[11px] font-semibold text-[#193652]">
-                {name ?? "Memuat akun"}
+                {displayName}
               </span>
 
-              <span className="block text-[9px] text-slate-400">
-                Pelapor
-              </span>
+              <span className="block text-[9px] text-slate-400">{userType}</span>
             </span>
 
             <svg
@@ -166,10 +406,10 @@ export function PelaporHeader({
           <div className="absolute right-0 top-full z-30 mt-2 w-48 rounded-lg border border-[#e1e8ef] bg-white p-1.5 shadow-lg">
             <div className="border-b border-slate-100 px-3 py-2 sm:hidden">
               <p className="truncate text-[11px] font-semibold text-[#193652]">
-                {name ?? "Memuat akun"}
+                {displayName}
               </p>
 
-              <p className="text-[9px] text-slate-400">Pelapor</p>
+              <p className="text-[9px] text-slate-400">{userType}</p>
             </div>
 
             <button
@@ -213,7 +453,7 @@ export default function SidebarPelapor({
       {/* SIDEBAR DESKTOP */}
       <aside
         id="pelapor-sidebar"
-        className="hidden w-64 shrink-0 flex-col bg-[#0f2133] text-white lg:relative lg:inset-auto lg:z-auto lg:flex"
+        className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-[#0f2133] text-white lg:flex lg:self-start"
       >
         {/* Logo Sidebar */}
         <div className="flex items-center gap-3 border-b border-white/10 px-5 py-5">
@@ -234,7 +474,7 @@ export default function SidebarPelapor({
 
         {/* Navigasi Sidebar */}
         <nav
-          className="flex-1 overflow-y-auto px-3 py-4"
+          className="min-h-0 flex-1 overflow-y-auto px-3 py-4"
           aria-label="Navigasi Pelapor"
         >
           <p className="mb-2 px-2 text-[10px] font-bold tracking-[0.12em] text-white/40">

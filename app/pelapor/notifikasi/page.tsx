@@ -3,12 +3,13 @@ import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 
 import { authOptions } from "@/lib/auth";
-import { PelaporHeader } from "../components/DashboardPengguna";
-import SidebarPelapor from "../components/SidebarPelapor";
+import SidebarPelapor, {
+  PelaporHeader,
+  type PelaporNotification,
+} from "../components/SidebarPelapor";
 import { loadNotifications } from "./data";
 import NotificationList, {
   NotificationSummary,
-  type NotificationItem,
 } from "./notifikasi";
 
 export const metadata = {
@@ -29,7 +30,7 @@ export default async function NotifikasiPage() {
   const notifications = await loadNotifications(session.user.id);
 
   // Dipanggil berkala oleh Header (use server => tetap aman & terautentikasi).
-  async function fetchNotifications(): Promise<NotificationItem[]> {
+  async function fetchNotifications(): Promise<PelaporNotification[]> {
     "use server";
 
     const currentSession = await getServerSession(authOptions);
@@ -41,7 +42,7 @@ export default async function NotifikasiPage() {
   }
 
   return (
-    <div className="flex min-h-screen overflow-x-hidden bg-[#f4f7fa] text-[#193652]">
+    <div className="flex min-h-screen overflow-x-clip bg-[#f4f7fa] text-[#193652]">
       <SidebarPelapor emergencyReport={{ path: "/pelapor/emergency-report" }} />
 
       <main className="min-w-0 flex-1">

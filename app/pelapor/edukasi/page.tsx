@@ -4,10 +4,11 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { authOptions } from "@/lib/auth";
-import { PelaporHeader } from "../components/DashboardPengguna";
-import SidebarPelapor from "../components/SidebarPelapor";
+import SidebarPelapor, {
+  PelaporHeader,
+  type PelaporNotification,
+} from "../components/SidebarPelapor";
 import { loadNotifications } from "../notifikasi/data";
-import type { NotificationItem } from "../notifikasi/notifikasi";
 import {
   getPublishedEducationMaterial,
   getPublishedEducationMaterials,
@@ -76,7 +77,7 @@ export default async function EducationPage({
 
   const notifications = await loadNotifications(session.user.id);
 
-  async function fetchNotifications(): Promise<NotificationItem[]> {
+  async function fetchNotifications(): Promise<PelaporNotification[]> {
     "use server";
 
     const currentSession = await getServerSession(authOptions);
@@ -87,23 +88,14 @@ export default async function EducationPage({
     return loadNotifications(currentSession.user.id);
   }
 
-  const userType = session.user.jenisPengguna === "MAHASISWA"
-    ? "Mahasiswa"
-    : session.user.jenisPengguna === "DOSEN"
-      ? "Dosen"
-      : session.user.jenisPengguna === "STAFF"
-        ? "Staf"
-        : "Pelapor";
-
   return (
-    <div className="flex min-h-screen overflow-x-hidden bg-[#f4f7fa] text-[#193652]">
+    <div className="flex min-h-screen overflow-x-clip bg-[#f4f7fa] text-[#193652]">
       <SidebarPelapor emergencyReport={{ path: "/pelapor/emergency-report" }} />
 
       <main className="min-w-0 flex-1">
         <PelaporHeader
           title="Edukasi"
           name={session.user.name}
-          userType={userType}
           notificationCount={notifications.length}
           notificationReaderId={session.user.id}
           initialNotifications={notifications}

@@ -2,7 +2,10 @@
 
 import { useState, useMemo } from "react";
 import type { LaporanPelaporTracking } from "./page";
-import { PelaporHeader } from "../components/SidebarPelapor";
+import {
+  PelaporHeader,
+  type PelaporNotification,
+} from "../components/SidebarPelapor";
 
 // ── Icons SVG ──────────────────────────────────────────────
 
@@ -82,6 +85,9 @@ function IconSearch({ className = "h-5 w-5" }: { className?: string }) {
 
 interface CaseTrackingClientProps {
   reports: LaporanPelaporTracking[];
+  notificationReaderId: string;
+  initialNotifications: PelaporNotification[];
+  fetchNotifications: () => Promise<PelaporNotification[]>;
   user: {
     name: string;
     email: string;
@@ -168,6 +174,9 @@ const STATUS_STYLES: Record<
 
 export default function CaseTrackingClient({
   reports,
+  notificationReaderId,
+  initialNotifications,
+  fetchNotifications,
   user,
 }: CaseTrackingClientProps) {
   const [searchQuery, setSearchQuery] = useState("");
@@ -325,6 +334,9 @@ export default function CaseTrackingClient({
         <PelaporHeader
           title="Lacak Status Laporan"
           name={user.name}
+          notificationReaderId={notificationReaderId}
+          initialNotifications={initialNotifications}
+          fetchNotifications={fetchNotifications}
         />
 
         {/* ── Content Body ────────────────────────────────── */}

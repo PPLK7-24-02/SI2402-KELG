@@ -2,6 +2,8 @@ import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import type { PelaporNotification } from "../components/SidebarPelapor";
+import { loadNotifications } from "../notifikasi/data";
 import CaseTrackingClient from "./case-tracking-client";
 import SidebarPelapor from "../components/SidebarPelapor";
 
@@ -246,6 +248,19 @@ export default async function CaseTrackingPage() {
     userReports = SAMPLE_MOCKUP_REPORTS;
   }
 
+  const notifications = await loadNotifications(userId);
+
+  async function fetchNotifications(): Promise<PelaporNotification[]> {
+    "use server";
+
+    const currentSession = await getServerSession(authOptions);
+    if (!currentSession?.user?.id || currentSession.user.role !== "PELAPOR") {
+      return [];
+    }
+
+    return loadNotifications(currentSession.user.id);
+  }
+
   const currentUser = {
     name: session.user.name || "Nadia Putri",
     email: session.user.email || "pelapor@telkomuniversity.ac.id",
@@ -261,7 +276,7 @@ export default async function CaseTrackingPage() {
   };
 
   return (
-    <div className="flex min-h-screen overflow-x-hidden bg-[#f3f6fa] text-[#193652]">
+    <div className="flex min-h-screen overflow-x-clip bg-[#f3f6fa] text-[#193652]">
       <SidebarPelapor
         emergencyReport={{ path: "/emergency-report" }}
       />
@@ -270,6 +285,9 @@ export default async function CaseTrackingPage() {
         <CaseTrackingClient
           reports={userReports}
           user={currentUser}
+          notificationReaderId={userId}
+          initialNotifications={notifications}
+          fetchNotifications={fetchNotifications}
         />
       </main>
     </div>

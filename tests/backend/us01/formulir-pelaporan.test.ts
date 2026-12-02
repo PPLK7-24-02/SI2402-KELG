@@ -237,6 +237,15 @@ describe("WHITE BOX TESTING - US-01 FORMULIR PELAPORAN KASUS", () => {
     expect(body.success).toBe(true);
     expect(body.message).toBe("Laporan berhasil dikirim.");
     expect(laporanMock).toHaveBeenCalledTimes(1);
+
+    const createArgs = laporanMock.mock.calls[0][0];
+    expect(createArgs.data.notifikasi.create).toMatchObject({
+      judul: "Laporan berhasil dibuat",
+      tipe: "LAPORAN_DIBUAT",
+      pelapor: { connect: { idPelapor: "pelapor-001" } },
+    });
+    expect(createArgs.data.notifikasi.create.pesan).toContain(body.data.caseId);
+    expect(createArgs.data.notifikasi.create.pesan).not.toContain(validData.kronologi);
   });
 
   // TS02 - KATEGORI KOSONG

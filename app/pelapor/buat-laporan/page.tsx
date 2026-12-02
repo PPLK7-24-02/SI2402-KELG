@@ -5,7 +5,7 @@ import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 
 import ReportForm from "./report-form";
-import SidebarPelapor from "../components/SidebarPelapor";
+import SidebarPelapor, { PelaporHeader } from "../components/SidebarPelapor";
 
 export default async function BuatLaporanPage() {
   const session = await getServerSession(authOptions);
@@ -49,6 +49,10 @@ export default async function BuatLaporanPage() {
       />
 
       <main className="min-w-0 flex-1">
+        <PelaporHeader
+          title="Buat Laporan"
+          name={session.user.name ?? "Pelapor"}
+        />
         <ReportForm
           categories={kategori}
           locations={lokasi}

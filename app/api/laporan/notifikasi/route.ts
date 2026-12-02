@@ -225,6 +225,14 @@ export async function POST(request: Request) {
               pelapor: { connect: { idPelapor: session.user.id } },
             })),
           },
+          notifikasi: {
+            create: {
+              judul: "Laporan berhasil dibuat",
+              pesan: `Laporan dengan ID kasus ${nomorKasus} berhasil dikirim.`,
+              tipe: "LAPORAN_DIBUAT",
+              pelapor: { connect: { idPelapor: session.user.id } },
+            },
+          },
         },
         select: {
           idLaporan: true,

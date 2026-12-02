@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import SidebarPelapor from "./SidebarPelapor";
 
@@ -30,16 +30,8 @@ type DashboardData = {
     };
   }[];
   notifikasi: {
-    totalBelumDibaca: number;
-    daftar: {
-      idNotif: string;
-      judul: string;
-      pesan: string;
-      tipe: string;
-      isRead: boolean;
-      createdAt: string;
-      laporanId: string | null;
-    }[];
+    total: number;
+    daftar: PelaporNotification[];
   };
   aksesCepat: {
     label: string;
@@ -254,6 +246,304 @@ function getInitials(name: string) {
     .join("");
 }
 
+type PelaporNotification = {
+  id: string;
+  type: "created" | "status";
+  caseId: string;
+  status?: string;
+  createdAt: string;
+};
+
+const EMPTY_NOTIFICATIONS: PelaporNotification[] = [];
+const READ_NOTIFICATIONS_EVENT = "safespace:pelapor-notifications-read";
+
+function notificationSignature(items: PelaporNotification[]) {
+  return items.map((item) => `${item.id}:${item.createdAt}`).join("|");
+}
+
+function subscribeToReadNotifications(
+  storageKey: string | null,
+  onStoreChange: () => void,
+) {
+  if (!storageKey) return () => {};
+
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === storageKey) onStoreChange();
+  };
+  window.addEventListener("storage", handleStorage);
+  window.addEventListener(READ_NOTIFICATIONS_EVENT, onStoreChange);
+
+  return () => {
+    window.removeEventListener("storage", handleStorage);
+    window.removeEventListener(READ_NOTIFICATIONS_EVENT, onStoreChange);
+  };
+}
+
+function getReadNotificationsSnapshot(storageKey: string | null) {
+  if (!storageKey) return "[]";
+  try {
+    return window.localStorage.getItem(storageKey) ?? "[]";
+  } catch {
+    return "__unavailable__";
+  }
+}
+
+function getReadNotificationIds(snapshot: string) {
+  if (snapshot === "__unavailable__") return new Set<string>();
+
+  try {
+    const values: unknown = JSON.parse(snapshot);
+    if (Array.isArray(values) && values.every((value) => typeof value === "string")) {
+      return new Set(values);
+    }
+  } catch {
+    return new Set<string>();
+  }
+
+  return new Set<string>();
+}
+
+export function PelaporHeader({
+  title,
+  name,
+  userType = "Pelapor",
+  notificationCount,
+  notificationReaderId,
+  notificationHref = "/pelapor/notifikasi",
+  initialNotifications = EMPTY_NOTIFICATIONS,
+  fetchNotifications,
+  pollIntervalMs = 15000,
+}: {
+  title: string;
+  name?: string | null;
+  userType?: string;
+  notificationCount?: number;
+  notificationReaderId?: string;
+  notificationHref?: string;
+  initialNotifications?: PelaporNotification[];
+  fetchNotifications?: () => Promise<PelaporNotification[]>;
+  pollIntervalMs?: number;
+}) {
+  const displayName = name?.trim() || "Memuat akun";
+  const [isOpen, setIsOpen] = useState(false);
+  const readStorageKey = notificationReaderId
+    ? `safespace:pelapor:notifications-read:${notificationReaderId}`
+    : null;
+  const readSnapshot = useSyncExternalStore(
+    (onStoreChange) =>
+      subscribeToReadNotifications(readStorageKey, onStoreChange),
+    () => getReadNotificationsSnapshot(readStorageKey),
+    () => "[]",
+  );
+  const readNotificationIds = getReadNotificationIds(readSnapshot);
+  const initialSignature = notificationSignature(initialNotifications);
+  const [notificationState, setNotificationState] = useState({
+    signature: initialSignature,
+    items: initialNotifications,
+  });
+  const notifications =
+    notificationState.signature === initialSignature
+      ? notificationState.items
+      : initialNotifications;
+  const [pollError, setPollError] = useState("");
+  const unreadCount = notificationReaderId
+    ? notifications.filter((item) => !readNotificationIds.has(item.id)).length
+    : notificationCount ?? notifications.length;
+
+  useEffect(() => {
+    if (!fetchNotifications) return;
+
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const latest = await fetchNotifications();
+        if (!cancelled) {
+          setNotificationState({
+            signature: initialSignature,
+            items: latest,
+          });
+          setPollError("");
+        }
+      } catch {
+        if (!cancelled) {
+          setPollError("Notifikasi belum dapat diperbarui. Coba muat ulang.");
+        }
+      }
+    };
+
+    const interval = setInterval(() => void poll(), pollIntervalMs);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [fetchNotifications, initialSignature, pollIntervalMs]);
+
+  function markNotificationAsRead(notificationId: string) {
+    if (!readStorageKey || readNotificationIds.has(notificationId)) return;
+
+    try {
+      window.localStorage.setItem(
+        readStorageKey,
+        JSON.stringify([...readNotificationIds, notificationId]),
+      );
+      window.dispatchEvent(new Event(READ_NOTIFICATIONS_EVENT));
+      setPollError("");
+    } catch {
+      setPollError("Status baca notifikasi tidak dapat disimpan di browser ini.");
+    }
+  }
+
+  return (
+    <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-[#e5ebf1] bg-white px-4 py-3 sm:gap-4 sm:px-8">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <Image
+          src="/logo_safespace.png"
+          alt="Logo SAFE SPACE"
+          width={32}
+          height={39}
+          className="h-9 w-auto shrink-0 object-contain"
+        />
+        <div className="min-w-0">
+          <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#0d8277]">
+            Portal Pelapor
+          </p>
+          <h1 className="mt-0.5 truncate text-sm font-bold">{title}</h1>
+        </div>
+      </div>
+
+      <div className="ml-auto flex items-center gap-3 sm:gap-4">
+        <div className="relative">
+          <button
+            type="button"
+            aria-label={`Notifikasi, ${unreadCount} belum dibaca`}
+            aria-expanded={isOpen}
+            aria-haspopup="dialog"
+            onClick={() => setIsOpen((open) => !open)}
+            className="relative rounded-full p-2 text-slate-500 transition hover:bg-slate-50 hover:text-[#0d8277]"
+          >
+            <Icon name="bell" className="h-[18px] w-[18px]" />
+            {unreadCount > 0 && (
+              <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-rose-500" />
+            )}
+          </button>
+
+          {isOpen && (
+            <div
+              role="dialog"
+              aria-label="Notifikasi terbaru"
+              className="absolute right-0 top-full z-50 mt-2 w-[320px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-md border border-[#dfe7ed] bg-white shadow-xl"
+            >
+              <div className="flex items-center justify-between border-b border-[#edf1f4] px-4 py-3">
+                <p className="text-[11px] font-extrabold text-[#193652]">
+                  Notifikasi terbaru
+                </p>
+                <span className="text-[9px] text-slate-400">
+                  {notifications.length} notifikasi
+                </span>
+              </div>
+              {pollError && (
+                <p role="alert" className="px-4 py-2 text-[10px] text-rose-700">
+                  {pollError}
+                </p>
+              )}
+              <div className="max-h-80 overflow-y-auto">
+                {notifications.length === 0 ? (
+                  <p className="px-4 py-7 text-center text-[11px] text-slate-500">
+                    Belum ada notifikasi.
+                  </p>
+                ) : (
+                  notifications.slice(0, 5).map((notification) => (
+                    <button
+                      type="button"
+                      key={notification.id}
+                      onClick={() => markNotificationAsRead(notification.id)}
+                      aria-pressed={readNotificationIds.has(notification.id)}
+                      className={`w-full border-b border-slate-50 px-4 py-3 text-left last:border-b-0 hover:bg-[#f5fbfa] ${
+                        readNotificationIds.has(notification.id)
+                          ? ""
+                          : "bg-[#f5fbfa]"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-[11px] font-bold text-[#193652]">
+                          {notification.type === "created"
+                            ? "Laporan berhasil dibuat"
+                            : "Status laporan diperbarui"}
+                        </p>
+                        <time
+                          dateTime={notification.createdAt}
+                          className="shrink-0 text-[9px] text-slate-400"
+                        >
+                          {formatDate(notification.createdAt)}
+                        </time>
+                      </div>
+                      <p className="mt-1 text-[10px] leading-4 text-slate-600">
+                        {notification.type === "created" ? (
+                          <>
+                            ID kasus{" "}
+                            <span className="font-bold text-[#193652]">
+                              {notification.caseId}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="font-bold text-[#193652]">
+                              {notification.caseId}
+                            </span>{" "}
+                            →{" "}
+                            {statusLabels[notification.status ?? ""] ??
+                              notification.status ??
+                              "diperbarui"}
+                          </>
+                        )}
+                      </p>
+                    </button>
+                  ))
+                )}
+              </div>
+              <Link
+                href={notificationHref}
+                onClick={() => setIsOpen(false)}
+                className="block border-t border-[#edf1f4] px-4 py-3 text-center text-[10px] font-bold text-[#25877e] transition hover:bg-[#f5fbfa]"
+              >
+                Lihat semua notifikasi
+              </Link>
+            </div>
+          )}
+        </div>
+
+        <span className="h-6 border-l border-slate-200" />
+        <details className="group relative">
+          <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg p-1.5 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#e6f4f2] text-[10px] font-bold text-[#0d8277]">
+              {name?.trim() ? getInitials(displayName) : "—"}
+            </span>
+            <span className="hidden text-left sm:block">
+              <span className="block max-w-36 truncate text-[11px] font-semibold">
+                {displayName}
+              </span>
+              <span className="block text-[9px] text-slate-400">{userType}</span>
+            </span>
+            <Icon
+              name="chevron"
+              className="h-3.5 w-3.5 rotate-90 text-slate-400 transition-transform group-open:-rotate-90"
+            />
+          </summary>
+          <div className="absolute right-0 top-full z-20 mt-2 w-48 rounded-lg border border-[#e1e8ef] bg-white p-1.5 shadow-lg">
+            <button
+              type="button"
+              onClick={() => void signOut({ callbackUrl: "/login" })}
+              className="flex w-full items-center gap-2 rounded-md px-3 py-2.5 text-left text-xs font-medium text-rose-600 hover:bg-rose-50"
+            >
+              Logout
+            </button>
+          </div>
+        </details>
+      </div>
+    </header>
+  );
+}
+
 export default function DashboardPengguna() {
   const router = useRouter();
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
@@ -368,69 +658,14 @@ export default function DashboardPengguna() {
       />
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-[#e5ebf1] bg-white px-4 py-3 sm:gap-4 sm:px-8">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <Image
-              src="/logo_safespace.png"
-              alt="Logo SAFE SPACE"
-              width={32} height={39}
-              className="h-9 w-auto shrink-0 object-contain"
-            />
-            <div className="min-w-0">
-              <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#0d8277]">
-                Portal Pelapor
-              </p>
-              <h1 className="mt-0.5 truncate text-sm font-bold">
-                Dashboard Saya
-              </h1>
-            </div>
-          </div>
-          <div className="ml-auto flex items-center gap-3 sm:gap-4">
-            <button
-              type="button"
-              aria-label={`Notifikasi, ${dashboard?.notifikasi.totalBelumDibaca ?? 0} belum dibaca`}
-              className="relative rounded-full p-2 text-slate-500 hover:bg-slate-50">
-              <Icon name="bell" className="h-[18px] w-[18px]" />
-              {!!dashboard?.notifikasi.totalBelumDibaca && (
-                <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-rose-500" />
-              )}
-            </button>
-            <span className="h-6 border-l border-slate-200" />
-            <details className="group relative">
-              <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg p-1.5 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#e6f4f2] text-[10px] font-bold text-[#0d8277]">
-                  {dashboard ? getInitials(dashboard.pelapor.nama) : "—"}
-                </span>
-                <span className="hidden text-left sm:block">
-                  <span className="block text-[11px] font-semibold">
-                    {dashboard?.pelapor.nama ?? "Memuat akun"}
-                  </span>
-                  <span className="block text-[9px] text-slate-400">
-                    Pelapor
-                  </span>
-                </span>
-                <Icon
-                  name="chevron"
-                  className="h-3.5 w-3.5 rotate-90 text-slate-400 transition-transform group-open:-rotate-90" />
-              </summary>
-              <div className="absolute right-0 top-full z-20 mt-2 w-48 rounded-lg border border-[#e1e8ef] bg-white p-1.5 shadow-lg">
-                <div className="border-b border-slate-100 px-3 py-2 sm:hidden">
-                  <p className="truncate text-[11px] font-semibold">
-                    {dashboard?.pelapor.nama ?? "Memuat akun"}
-                  </p>
-                  <p className="text-[9px] text-slate-400">Pelapor</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void signOut({ callbackUrl: "/login" })}
-                  className="flex w-full items-center gap-2 rounded-md px-3 py-2.5 text-left text-xs font-medium text-rose-600 hover:bg-rose-50">
-                  <Icon name="arrow" className="h-4 w-4 rotate-180" />
-                  Logout
-                </button>
-              </div>
-            </details>
-          </div>
-        </header>
+        <PelaporHeader
+          title="Dashboard Saya"
+          name={dashboard?.pelapor.nama}
+          notificationReaderId={dashboard?.pelapor.idPelapor}
+          initialNotifications={
+            dashboard?.notifikasi.daftar ?? EMPTY_NOTIFICATIONS
+          }
+        />
 
         <main className="mx-auto max-w-[1500px] px-4 pt-6 pb-32 sm:px-6 sm:pb-32 lg:px-8 lg:pb-6">
           <section className="mb-5">
@@ -738,7 +973,7 @@ export default function DashboardPengguna() {
                 </div>
                 {!isLoading && dashboard && (
                   <span className="rounded-full bg-[#e8f5f3] px-2 py-1 text-[8px] font-semibold text-[#0d8277]">
-                    {dashboard.notifikasi.totalBelumDibaca} baru
+                    {dashboard.notifikasi.total} baru
                   </span>
                 )}
               </div>
@@ -754,7 +989,7 @@ export default function DashboardPengguna() {
               ) : dashboard?.notifikasi.daftar.length ? (
                 <ul className="divide-y divide-[#edf1f5]">
                   {dashboard.notifikasi.daftar.map((notification, index) => (
-                    <li key={notification.idNotif}>
+                    <li key={notification.id}>
                       <Link
                         href={
                           quickAccess.find(
@@ -762,10 +997,7 @@ export default function DashboardPengguna() {
                               item.label === "Lihat Status Laporan"
                           )?.path ?? "/case-tracking"
                         }
-                        className={`flex gap-3 border-l-2 px-3 py-3 transition hover:bg-slate-50 ${notification.isRead
-                            ? "border-transparent"
-                            : "border-[#0d8277]"
-                          }`}>
+                        className="flex gap-3 border-l-2 border-transparent px-3 py-3 transition hover:bg-slate-50">
                         <span
                           className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${index % 3 === 0
                               ? "bg-[#e8f5f3] text-[#13877d]"
@@ -786,14 +1018,33 @@ export default function DashboardPengguna() {
                         <span className="min-w-0 flex-1">
                           <span className="flex items-start justify-between gap-2">
                             <span className="text-[9px] font-bold text-[#193652]">
-                              {notification.judul}
+                              {notification.type === "created"
+                                ? "Laporan berhasil dibuat"
+                                : "Status laporan diperbarui"}
                             </span>
                             <Icon
                               name="chevron"
                               className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                           </span>
                           <span className="mt-1 line-clamp-2 block text-[8px] leading-3.5 text-slate-500">
-                            {notification.pesan}
+                            {notification.type === "created" ? (
+                              <>
+                                ID kasus{" "}
+                                <span className="font-semibold">
+                                  {notification.caseId}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <span className="font-semibold">
+                                  {notification.caseId}
+                                </span>{" "}
+                                —{" "}
+                                {statusLabels[notification.status ?? ""] ??
+                                  notification.status ??
+                                  "diperbarui"}
+                              </>
+                            )}
                           </span>
                           <span className="mt-1 block text-[8px] text-slate-400">
                             {formatDate(notification.createdAt)}

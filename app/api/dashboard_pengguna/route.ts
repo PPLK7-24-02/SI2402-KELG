@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 
 import prisma from "@/lib/prisma";
 import { authOptions } from "@/lib/auth";
+import { loadNotifications } from "@/app/pelapor/notifikasi/data";
 
 export const runtime = "nodejs";
 
@@ -56,8 +57,7 @@ export async function GET() {
       laporanDalamProses,
       laporanSelesai,
       laporanTerbaru,
-      notifikasiTerbaru,
-      totalNotifikasiBelumDibaca,
+      notifikasi,
     ] = await Promise.all([
       prisma.laporan.count({
         where: { pelaporId: idPelapor },
@@ -101,30 +101,7 @@ export async function GET() {
         },
         take: 5,
       }),
-      prisma.notifikasi.findMany({
-        where: {
-          pelaporId: idPelapor,
-        },
-        select: {
-          idNotif: true,
-          judul: true,
-          pesan: true,
-          tipe: true,
-          isRead: true,
-          createdAt: true,
-          laporanId: true,
-        },
-        orderBy: {
-          createdAt: "desc",
-        },
-        take: 5,
-      }),
-      prisma.notifikasi.count({
-        where: {
-          pelaporId: idPelapor,
-          isRead: false,
-        },
-      }),
+      loadNotifications(idPelapor),
     ]);
 
     const aksesCepat = [
@@ -166,8 +143,8 @@ export async function GET() {
         },
         laporanTerbaru,
         notifikasi: {
-          totalBelumDibaca: totalNotifikasiBelumDibaca,
-          daftar: notifikasiTerbaru,
+          total: notifikasi.length,
+          daftar: notifikasi,
         },
         aksesCepat,
       },

@@ -32,6 +32,12 @@ const laporanSchema = z.object({
       /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
       !Number.isNaN(Date.parse(value)),
     "Waktu kejadian harus berupa tanggal ISO 8601 yang valid."
+  ).refine(
+    (value) => {
+      const timestamp = Date.parse(value);
+      return Number.isNaN(timestamp) || timestamp <= Date.now();
+    },
+    "Tanggal dan waktu kejadian tidak boleh di masa depan."
   ).transform((value) => new Date(value)),
   detailLokasi: z.string().trim().min(1).max(5000),
   keteranganTambahan: z.string().trim().max(10000).optional(),
@@ -224,6 +230,14 @@ export async function POST(request: Request) {
               ...item,
               pelapor: { connect: { idPelapor: session.user.id } },
             })),
+          },
+          notifikasi: {
+            create: {
+              judul: "Laporan berhasil dibuat",
+              pesan: `Laporan dengan ID kasus ${nomorKasus} berhasil dikirim.`,
+              tipe: "LAPORAN_DIBUAT",
+              pelapor: { connect: { idPelapor: session.user.id } },
+            },
           },
         },
         select: {

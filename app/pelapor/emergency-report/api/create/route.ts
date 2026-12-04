@@ -127,6 +127,14 @@ export async function POST(request: Request) {
             pelapor: { connect: { idPelapor: pelapor.idPelapor } },
             kategori: { connect: { idKategori: CATEGORY_ID } },
             lokasi: { connect: { idLokasi: LOCATION_ID } },
+            notifikasi: {
+              create: {
+                judul: "Laporan darurat berhasil dibuat",
+                pesan: `Laporan darurat dengan ID kasus ${nomorKasus} berhasil dibuat.`,
+                tipe: "LAPORAN_DIBUAT",
+                pelapor: { connect: { idPelapor: pelapor.idPelapor } },
+              },
+            },
           },
           select: reportSelect,
         });

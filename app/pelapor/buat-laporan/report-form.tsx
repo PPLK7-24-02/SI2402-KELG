@@ -40,6 +40,39 @@ const ACCEPTED_TYPES = [
 const ACCEPTED_FORMATS =
   "JPG, PNG, WEBP, PDF, DOC, DOCX, MP3, WAV, OGG, M4A, MP4, WEBM, MOV";
 
+function getLocalDateValue(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function getLocalTimeValue(date: Date) {
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${hours}:${minutes}`;
+}
+
+function getFutureDateTimeError(
+  date: string,
+  time: string,
+  now = new Date(),
+): Record<string, string> | null {
+  if (!date || !time) return null;
+
+  const incidentDateTime = new Date(`${date}T${time}`);
+  if (
+    Number.isNaN(incidentDateTime.getTime()) ||
+    incidentDateTime.getTime() <= now.getTime()
+  ) {
+    return null;
+  }
+
+  return date > getLocalDateValue(now)
+    ? { tanggalKejadian: "Tanggal kejadian tidak boleh di masa depan." }
+    : { waktuKejadian: "Waktu kejadian tidak boleh di masa depan." };
+}
+
 function Icon({
   name,
   className = "h-4 w-4",
@@ -455,7 +488,16 @@ export default function ReportForm({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [caseId, setCaseId] = useState("");
   const [konfirmasi, setKonfirmasi] = useState<RingkasanLaporan | null>(null);
+  const [tanggalKejadian, setTanggalKejadian] = useState("");
   const sudahDikonfirmasi = useRef(false);
+  const [now, setNow] = useState(() => new Date());
+  const today = getLocalDateValue(now);
+  const currentTime = getLocalTimeValue(now);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
 
   // Sebelum handleSubmit dijalankan, tampilkan popup konfirmasi lebih dulu.
   function mintaKonfirmasi(event: FormEvent<HTMLFormElement>) {
@@ -467,6 +509,16 @@ export default function ReportForm({
 
     event.preventDefault();
     const form = event.currentTarget;
+    const formData = new FormData(form);
+    const date = String(formData.get("tanggalKejadian") ?? "");
+    const time = String(formData.get("waktuKejadian") ?? "");
+    const futureDateTimeError = getFutureDateTimeError(date, time);
+
+    if (futureDateTimeError) {
+      setFieldErrors(futureDateTimeError);
+      return;
+    }
+
     const pihak = parties
       .filter((party) => party.nama.trim())
       .map((party) => ({ ...party, nama: party.nama.trim() }));
@@ -477,10 +529,10 @@ export default function ReportForm({
       return;
     }
 
-    const data = new FormData(form);
+    const data = formData;
     const kategori = categories.find((c) => c.idKategori === data.get("kategoriId"));
     const lokasi = locations.find((l) => l.idLokasi === data.get("lokasiId"));
-    const tanggal = String(data.get("tanggalKejadian") ?? "");
+    const tanggal = date;
 
     setKonfirmasi({
       kategori: kategori?.nama ?? "-",
@@ -566,10 +618,18 @@ export default function ReportForm({
     setFieldErrors({});
 
     const form = event.currentTarget;
+    const formData = new FormData(form);
+    const date = String(formData.get("tanggalKejadian") ?? "");
+    const time = String(formData.get("waktuKejadian") ?? "");
+    const futureDateTimeError = getFutureDateTimeError(date, time);
+
+    if (futureDateTimeError) {
+      setFieldErrors(futureDateTimeError);
+      return;
+    }
+
     if (!form.reportValidity()) return;
 
-    const date = String(new FormData(form).get("tanggalKejadian") ?? "");
-    const time = String(new FormData(form).get("waktuKejadian") ?? "");
     const normalizedParties = parties
       .filter((party) => party.nama.trim())
       .map((party) => ({ ...party, nama: party.nama.trim() }));
@@ -584,7 +644,7 @@ export default function ReportForm({
       return;
     }
 
-    const payload = new FormData(form);
+    const payload = formData;
     payload.delete("tanggalKejadian");
     payload.set("waktuKejadian", new Date(`${date}T${time}`).toISOString());
     payload.set("isAnonim", String(isAnonymous));
@@ -626,13 +686,14 @@ export default function ReportForm({
     setAttachments([]);
     setParties([{ nama: "", peran: "KORBAN" }]);
     setIsAnonymous(false);
+    setTanggalKejadian("");
     setError("");
     setFieldErrors({});
     router.refresh();
   }
 
   return (
-        <form ref={formRef} onSubmit={mintaKonfirmasi} className="mx-auto flex min-h-[calc(100vh-60px)] w-full max-w-[1500px] flex-col px-4 pb-40 sm:px-6 lg:px-8 lg:pb-24">
+        <form ref={formRef} onSubmit={mintaKonfirmasi} className="mx-auto flex min-h-[calc(100vh-60px)] w-full max-w-[1500px] flex-col px-4 pb-40 sm:px-6 lg:px-8 lg:pb-8">
           <div className="flex flex-wrap items-end justify-between gap-3 pb-4 pt-5 sm:pt-6">
             <div>
               <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-[#0d8277]">Pelaporan Kasus</p>
@@ -706,13 +767,44 @@ export default function ReportForm({
                       <div>
                         <FieldLabel htmlFor="tanggalKejadian" required>Tanggal kejadian</FieldLabel>
                         <div className="relative">
-                          <input id="tanggalKejadian" name="tanggalKejadian" type="date" required className="form-control" />
+                          <input
+                            id="tanggalKejadian"
+                            name="tanggalKejadian"
+                            type="date"
+                            max={today}
+                            required
+                            onChange={(event) => {
+                              setTanggalKejadian(event.currentTarget.value);
+                              setFieldErrors((current) => {
+                                const next = { ...current };
+                                delete next.tanggalKejadian;
+                                delete next.waktuKejadian;
+                                return next;
+                              });
+                            }}
+                            className="form-control"
+                          />
                         </div>
+                        {fieldErrors.tanggalKejadian && <p className="field-error">{fieldErrors.tanggalKejadian}</p>}
                       </div>
                       <div>
                         <FieldLabel htmlFor="waktuKejadian" required>Waktu kejadian</FieldLabel>
                         <div className="relative">
-                          <input id="waktuKejadian" name="waktuKejadian" type="time" required className="form-control" />
+                          <input
+                            id="waktuKejadian"
+                            name="waktuKejadian"
+                            type="time"
+                            max={tanggalKejadian === today ? currentTime : undefined}
+                            required
+                            onChange={() =>
+                              setFieldErrors((current) => {
+                                const next = { ...current };
+                                delete next.waktuKejadian;
+                                return next;
+                              })
+                            }
+                            className="form-control"
+                          />
                         </div>
                         {fieldErrors.waktuKejadian && <p className="field-error">{fieldErrors.waktuKejadian}</p>}
                       </div>
@@ -742,9 +834,9 @@ export default function ReportForm({
                       <p className="mb-2 text-[10px] text-slate-500">Isi pihak yang relevan. Nama dapat disamarkan pada laporan anonim.</p>
                       <div className="space-y-2">
                         {parties.map((party, index) => (
-                          <div key={index} className="grid grid-cols-[minmax(0,1fr)_112px_32px] gap-2">
-                            <input id={`party-${index}-nama`} value={party.nama} onChange={(event) => updateParty(index, "nama", event.target.value)} maxLength={150} placeholder="Nama atau keterangan pihak" className="form-control" aria-label={`Nama pihak ${index + 1}`} />
-                            <select value={party.peran} onChange={(event) => updateParty(index, "peran", event.target.value)} className="form-control px-2" aria-label={`Peran pihak ${index + 1}`}>
+                          <div key={index} className="grid min-w-0 grid-cols-[minmax(0,1fr)_32px] gap-2 sm:grid-cols-[minmax(0,1fr)_112px_32px]">
+                            <input id={`party-${index}-nama`} value={party.nama} onChange={(event) => updateParty(index, "nama", event.target.value)} maxLength={150} placeholder="Nama atau keterangan pihak" className="form-control col-span-2 min-w-0 sm:col-span-1" aria-label={`Nama pihak ${index + 1}`} />
+                            <select value={party.peran} onChange={(event) => updateParty(index, "peran", event.target.value)} className="form-control min-w-0 px-2" aria-label={`Peran pihak ${index + 1}`}>
                               <option value="KORBAN">Korban</option>
                               <option value="PELAKU">Terlapor</option>
                               <option value="SAKSI">Saksi</option>
@@ -846,7 +938,7 @@ export default function ReportForm({
                 </div>
               </div>
 
-              <footer className="fixed inset-x-0 bottom-20 z-20 border-t border-[#e4eaf0] bg-white/95 px-4 py-3 backdrop-blur sm:px-6 lg:bottom-0 lg:left-64 lg:px-8">
+              <footer className="mt-4 rounded-xl border border-[#e4eaf0] bg-white px-4 py-3 shadow-[0_2px_8px_rgba(25,54,82,0.04)] sm:px-6">
                 <div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-3">
                   <p className="hidden items-center gap-2 text-[10px] leading-4 text-slate-500 sm:flex">
                     <Icon name="shield" className="h-4 w-4 shrink-0 text-[#0d8277]" />

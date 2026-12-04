@@ -2,6 +2,10 @@
 
 import { useState, useMemo } from "react";
 import type { LaporanPelaporTracking } from "./page";
+import {
+  PelaporHeader,
+  type PelaporNotification,
+} from "../components/SidebarPelapor";
 
 // ── Icons SVG ──────────────────────────────────────────────
 
@@ -81,6 +85,9 @@ function IconSearch({ className = "h-5 w-5" }: { className?: string }) {
 
 interface CaseTrackingClientProps {
   reports: LaporanPelaporTracking[];
+  notificationReaderId: string;
+  initialNotifications: PelaporNotification[];
+  fetchNotifications: () => Promise<PelaporNotification[]>;
   user: {
     name: string;
     email: string;
@@ -167,6 +174,9 @@ const STATUS_STYLES: Record<
 
 export default function CaseTrackingClient({
   reports,
+  notificationReaderId,
+  initialNotifications,
+  fetchNotifications,
   user,
 }: CaseTrackingClientProps) {
   const [searchQuery, setSearchQuery] = useState("");
@@ -321,49 +331,13 @@ export default function CaseTrackingClient({
       {/* ── Main Area ──────────────────────────────────────── */}
 
       <div className="flex min-w-0 flex-1 flex-col">
-
-        {/* ── Top Header Bar ──────────────────────────────── */}
-
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-[#e5edf2] bg-white px-4 sm:px-8">
-          <div>
-            <p className="text-[10px] font-semibold tracking-wider text-slate-400">
-              SAFE SPACE &gt; CASE TRACKING
-            </p>
-            <p className="text-sm font-bold text-[#193652]">
-              Lacak Status Laporan
-            </p>
-          </div>
-
-          {/* User Profile & Notification */}
-
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              className="relative rounded-full p-2 text-slate-500 transition hover:bg-slate-100"
-              aria-label="Notifikasi"
-            >
-              <IconBell className="h-5 w-5" />
-              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500" />
-            </button>
-
-            <span className="h-5 border-l border-slate-200" />
-
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#dcf2ee] text-xs font-bold text-[#0d8277]">
-                {user.initials}
-              </span>
-
-              <div className="hidden text-left sm:block">
-                <p className="text-xs font-bold leading-tight text-[#193652]">
-                  {user.name}
-                </p>
-                <p className="text-[10px] capitalize leading-tight text-slate-400">
-                  {user.jenisPengguna.toLowerCase()}
-                </p>
-              </div>
-            </div>
-          </div>
-        </header>
+        <PelaporHeader
+          title="Lacak Status Laporan"
+          name={user.name}
+          notificationReaderId={notificationReaderId}
+          initialNotifications={initialNotifications}
+          fetchNotifications={fetchNotifications}
+        />
 
         {/* ── Content Body ────────────────────────────────── */}
 

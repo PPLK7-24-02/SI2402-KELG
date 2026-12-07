@@ -63,6 +63,7 @@ export const ModelName = {
   HasilPemeriksaan: 'HasilPemeriksaan',
   Notifikasi: 'Notifikasi',
   CCTV: 'CCTV',
+  RekamanCCTV: 'RekamanCCTV',
   DeteksiAI: 'DeteksiAI',
   IncidentAlert: 'IncidentAlert',
   BuktiCCTV: 'BuktiCCTV',
@@ -245,6 +246,21 @@ export const CCTVScalarFieldEnum = {
 } as const
 
 export type CCTVScalarFieldEnum = (typeof CCTVScalarFieldEnum)[keyof typeof CCTVScalarFieldEnum]
+
+
+export const RekamanCCTVScalarFieldEnum = {
+  idRekaman: 'idRekaman',
+  waktuMulai: 'waktuMulai',
+  waktuAkhir: 'waktuAkhir',
+  fileUrl: 'fileUrl',
+  mimeType: 'mimeType',
+  captureDigest: 'captureDigest',
+  isSimulasi: 'isSimulasi',
+  createdAt: 'createdAt',
+  cctvId: 'cctvId'
+} as const
+
+export type RekamanCCTVScalarFieldEnum = (typeof RekamanCCTVScalarFieldEnum)[keyof typeof RekamanCCTVScalarFieldEnum]
 
 
 export const DeteksiAIScalarFieldEnum = {
@@ -454,6 +470,17 @@ export const CCTVOrderByRelevanceFieldEnum = {
 } as const
 
 export type CCTVOrderByRelevanceFieldEnum = (typeof CCTVOrderByRelevanceFieldEnum)[keyof typeof CCTVOrderByRelevanceFieldEnum]
+
+
+export const RekamanCCTVOrderByRelevanceFieldEnum = {
+  idRekaman: 'idRekaman',
+  fileUrl: 'fileUrl',
+  mimeType: 'mimeType',
+  captureDigest: 'captureDigest',
+  cctvId: 'cctvId'
+} as const
+
+export type RekamanCCTVOrderByRelevanceFieldEnum = (typeof RekamanCCTVOrderByRelevanceFieldEnum)[keyof typeof RekamanCCTVOrderByRelevanceFieldEnum]
 
 
 export const DeteksiAIOrderByRelevanceFieldEnum = {

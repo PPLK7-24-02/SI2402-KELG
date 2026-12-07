@@ -6,6 +6,7 @@
 generator client {
   provider = "prisma-client"
   output   = "../app/generated/prisma"
+  importFileExtension = ""
 }
 
 datasource db {
@@ -335,6 +336,23 @@ model CCTV {
 
   deteksiAI DeteksiAI[]
   buktiCCTV BuktiCCTV[]
+  rekaman   RekamanCCTV[]
+}
+
+// Katalog rekaman utuh; terpisah dari cuplikan bukti pada kasus (BuktiCCTV).
+model RekamanCCTV {
+  idRekaman   String   @id @default(cuid()) @db.VarChar(30)
+  waktuMulai  DateTime @db.DateTime(3)
+  waktuAkhir  DateTime @db.DateTime(3)
+  fileUrl     String   @db.VarChar(500)
+  mimeType    String   @default("video/mp4") @db.VarChar(100)
+  captureDigest String? @db.VarChar(64)
+  isSimulasi  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  cctvId      String   @db.VarChar(191)
+  cctv        CCTV     @relation(fields: [cctvId], references: [idCCTV])
+
+  @@index([cctvId, waktuMulai, waktuAkhir])
 }
 
 

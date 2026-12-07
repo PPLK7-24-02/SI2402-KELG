@@ -409,6 +409,7 @@ export const ModelName = {
   HasilPemeriksaan: 'HasilPemeriksaan',
   Notifikasi: 'Notifikasi',
   CCTV: 'CCTV',
+  RekamanCCTV: 'RekamanCCTV',
   DeteksiAI: 'DeteksiAI',
   IncidentAlert: 'IncidentAlert',
   BuktiCCTV: 'BuktiCCTV',
@@ -428,7 +429,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "pelapor" | "satgasPPKS" | "kategoriKasus" | "lokasi" | "laporan" | "pihakTerlibat" | "buktiLaporan" | "permintaanInformasi" | "riwayatPenanganan" | "hasilPemeriksaan" | "notifikasi" | "cCTV" | "deteksiAI" | "incidentAlert" | "buktiCCTV" | "kontenEdukasi"
+    modelProps: "pelapor" | "satgasPPKS" | "kategoriKasus" | "lokasi" | "laporan" | "pihakTerlibat" | "buktiLaporan" | "permintaanInformasi" | "riwayatPenanganan" | "hasilPemeriksaan" | "notifikasi" | "cCTV" | "rekamanCCTV" | "deteksiAI" | "incidentAlert" | "buktiCCTV" | "kontenEdukasi"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1224,6 +1225,72 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    RekamanCCTV: {
+      payload: Prisma.$RekamanCCTVPayload<ExtArgs>
+      fields: Prisma.RekamanCCTVFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.RekamanCCTVFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RekamanCCTVPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.RekamanCCTVFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RekamanCCTVPayload>
+        }
+        findFirst: {
+          args: Prisma.RekamanCCTVFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RekamanCCTVPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.RekamanCCTVFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RekamanCCTVPayload>
+        }
+        findMany: {
+          args: Prisma.RekamanCCTVFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RekamanCCTVPayload>[]
+        }
+        create: {
+          args: Prisma.RekamanCCTVCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RekamanCCTVPayload>
+        }
+        createMany: {
+          args: Prisma.RekamanCCTVCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        delete: {
+          args: Prisma.RekamanCCTVDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RekamanCCTVPayload>
+        }
+        update: {
+          args: Prisma.RekamanCCTVUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RekamanCCTVPayload>
+        }
+        deleteMany: {
+          args: Prisma.RekamanCCTVDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.RekamanCCTVUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        upsert: {
+          args: Prisma.RekamanCCTVUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$RekamanCCTVPayload>
+        }
+        aggregate: {
+          args: Prisma.RekamanCCTVAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateRekamanCCTV>
+        }
+        groupBy: {
+          args: Prisma.RekamanCCTVGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.RekamanCCTVGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.RekamanCCTVCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.RekamanCCTVCountAggregateOutputType> | number
+        }
+      }
+    }
     DeteksiAI: {
       payload: Prisma.$DeteksiAIPayload<ExtArgs>
       fields: Prisma.DeteksiAIFieldRefs
@@ -1689,6 +1756,21 @@ export const CCTVScalarFieldEnum = {
 export type CCTVScalarFieldEnum = (typeof CCTVScalarFieldEnum)[keyof typeof CCTVScalarFieldEnum]
 
 
+export const RekamanCCTVScalarFieldEnum = {
+  idRekaman: 'idRekaman',
+  waktuMulai: 'waktuMulai',
+  waktuAkhir: 'waktuAkhir',
+  fileUrl: 'fileUrl',
+  mimeType: 'mimeType',
+  captureDigest: 'captureDigest',
+  isSimulasi: 'isSimulasi',
+  createdAt: 'createdAt',
+  cctvId: 'cctvId'
+} as const
+
+export type RekamanCCTVScalarFieldEnum = (typeof RekamanCCTVScalarFieldEnum)[keyof typeof RekamanCCTVScalarFieldEnum]
+
+
 export const DeteksiAIScalarFieldEnum = {
   idAI: 'idAI',
   waktuDeteksi: 'waktuDeteksi',
@@ -1896,6 +1978,17 @@ export const CCTVOrderByRelevanceFieldEnum = {
 } as const
 
 export type CCTVOrderByRelevanceFieldEnum = (typeof CCTVOrderByRelevanceFieldEnum)[keyof typeof CCTVOrderByRelevanceFieldEnum]
+
+
+export const RekamanCCTVOrderByRelevanceFieldEnum = {
+  idRekaman: 'idRekaman',
+  fileUrl: 'fileUrl',
+  mimeType: 'mimeType',
+  captureDigest: 'captureDigest',
+  cctvId: 'cctvId'
+} as const
+
+export type RekamanCCTVOrderByRelevanceFieldEnum = (typeof RekamanCCTVOrderByRelevanceFieldEnum)[keyof typeof RekamanCCTVOrderByRelevanceFieldEnum]
 
 
 export const DeteksiAIOrderByRelevanceFieldEnum = {
@@ -2221,6 +2314,7 @@ export type GlobalOmitConfig = {
   hasilPemeriksaan?: Prisma.HasilPemeriksaanOmit
   notifikasi?: Prisma.NotifikasiOmit
   cCTV?: Prisma.CCTVOmit
+  rekamanCCTV?: Prisma.RekamanCCTVOmit
   deteksiAI?: Prisma.DeteksiAIOmit
   incidentAlert?: Prisma.IncidentAlertOmit
   buktiCCTV?: Prisma.BuktiCCTVOmit

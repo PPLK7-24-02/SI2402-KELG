@@ -1,0 +1,26 @@
+[
+  {
+    "filename": "us07-demo-a1-1.mp4",
+    "bytes": 699018,
+    "sha256": "05c6e946ec409d31c153f7783714825293f5795ab25803f2890cc7b7181d94c3",
+    "durationSeconds": 120
+  },
+  {
+    "filename": "us07-demo-a1-2.mp4",
+    "bytes": 349842,
+    "sha256": "269f9ef676fd60dd317160e3545b93407f096de03447438d6496a16d77719ee5",
+    "durationSeconds": 60
+  },
+  {
+    "filename": "us07-demo-a2-1.mp4",
+    "bytes": 701349,
+    "sha256": "2fe22defdc9a7400f62d349a70a234590e98d41158e0caa2a516a7cf0a55c22d",
+    "durationSeconds": 120
+  },
+  {
+    "filename": "us07-demo-b1-1.mp4",
+    "bytes": 350157,
+    "sha256": "3e438a4a0ffa1d215c821e0a5a4cdfa83a6444f63c637f7794f6db1754a2a827",
+    "durationSeconds": 60
+  }
+]

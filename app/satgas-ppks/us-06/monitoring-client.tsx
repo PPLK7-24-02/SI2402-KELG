@@ -8,6 +8,7 @@ import type { SatgasSidebarInfo } from "../components/SidebarSatgas";
 import { CheckCircle, FileText, Search, Video } from "../components/icons";
 import { cameraResultSchema, casePageSchema, type CaseOption } from "./contracts";
 import { cameraReducer, initialCameraState } from "./camera-state";
+import RecordingWorkspace from "../us-07/recording-workspace";
 
 const endpoint = "/api/satgas-ppks/monitoring-cctv/kasus";
 const secondaryClass = "rounded-xl border border-[#dce7ed] bg-white px-4 py-2.5 text-sm font-semibold text-[#193652] hover:bg-slate-50 disabled:opacity-50";
@@ -77,18 +78,23 @@ export default function MonitoringClient({ satgas }: { satgas: SatgasSidebarInfo
   const location = state.data?.lokasi;
 
   return <SatgasFrame satgas={satgas} jejak={[{ label: "Monitoring CCTV" }]} judul="Monitoring CCTV">
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="mx-auto max-w-[1600px] space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Kamera CCTV terkait kasus</h1>
-        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[#60748b]">Pilih nomor kasus untuk melihat lokasi kejadian dan menentukan kamera yang relevan.</p>
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Monitoring CCTV</h1>
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[#60748b]">Lihat kamera dan rekaman yang tersedia berdasarkan lokasi serta waktu kejadian kasus.</p>
       </div>
 
+      <RecordingWorkspace key={`${generation}:${state.selectedId ?? ""}`} context={selectedCamera && state.data && location ? {
+        laporanId: state.caseId, nomorKasus: state.data.laporan.nomorKasus,
+        cctvId: selectedCamera.idCCTV, kodeKamera: selectedCamera.kodeKamera, posisi: selectedCamera.posisi,
+        namaGedung: location.namaGedung, area: location.area,
+      } : null}>
       <section className="rounded-2xl border border-[#dce7ed] bg-white p-5 shadow-sm sm:p-6" aria-labelledby="choose-case" aria-busy={casesLoading}>
         <div className="mb-5 flex items-center gap-3">
           <span className="rounded-xl bg-teal-50 p-2.5 text-[#107b73]"><FileText className="h-5 w-5" /></span>
           <h2 id="choose-case" className="text-lg font-bold">Pilih kasus</h2>
         </div>
-        <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid gap-5">
           <form onSubmit={searchCases} className="flex items-end gap-2">
             <label className="min-w-0 flex-1 text-sm font-semibold">Cari nomor kasus
               <input name="q" maxLength={100} placeholder="Masukkan nomor kasus" className="mt-2 w-full rounded-xl border border-[#dce7ed] px-3 py-3 text-sm outline-none focus:border-[#107b73]" />
@@ -139,7 +145,7 @@ export default function MonitoringClient({ satgas }: { satgas: SatgasSidebarInfo
             <p className="mt-2 text-sm leading-relaxed text-amber-800">Laporan belum mempunyai referensi lokasi yang diketahui. Detail lokasi di atas dapat digunakan sebagai konteks pemeriksaan petugas.</p>
           </section> : <section aria-labelledby="camera-list">
             <div className="mb-4"><h2 id="camera-list" className="text-lg font-bold">Kamera pada lokasi kasus</h2><p className="mt-1 text-xs leading-relaxed text-[#60748b]">Menampilkan kamera aktif yang terdaftar pada gedung/area lokasi laporan. Detail lokasi bebas tidak menentukan cakupan pandang kamera.</p></div>
-            {state.data.cameras.length === 0 ? <p role="status" className="rounded-2xl border border-[#dce7ed] bg-white p-8 text-sm text-[#60748b]">Belum ada kamera aktif yang dipetakan ke lokasi ini.</p> : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {state.data.cameras.length === 0 ? <p role="status" className="rounded-2xl border border-[#dce7ed] bg-white p-8 text-sm text-[#60748b]">Belum ada kamera aktif yang dipetakan ke lokasi ini.</p> : <div className="grid gap-4">
               {state.data.cameras.map((camera) => {
                 const chosen = state.selectedId === camera.idCCTV;
                 return <article key={camera.idCCTV} data-camera-id={camera.idCCTV} className={`rounded-2xl border p-5 shadow-sm ${chosen ? "border-[#107b73] bg-teal-50 ring-1 ring-[#107b73]" : "border-[#dce7ed] bg-white"}`}>
@@ -160,6 +166,7 @@ export default function MonitoringClient({ satgas }: { satgas: SatgasSidebarInfo
           </section>}
         </div>}
       </div>
+      </RecordingWorkspace>
     </div>
   </SatgasFrame>;
 }

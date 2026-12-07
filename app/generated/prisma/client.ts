@@ -102,6 +102,11 @@ export type Notifikasi = Prisma.NotifikasiModel
  */
 export type CCTV = Prisma.CCTVModel
 /**
+ * Model RekamanCCTV
+ *
+ */
+export type RekamanCCTV = Prisma.RekamanCCTVModel
+/**
  * Model DeteksiAI
  * 
  */

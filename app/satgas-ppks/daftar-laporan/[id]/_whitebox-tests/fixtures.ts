@@ -77,6 +77,7 @@ export const mockRawKasusNonAnonim: RawDetailKasusRow = {
       tanggalRekaman: new Date("2025-02-23T00:00:00.000Z"),
       timestampMulai: new Date("2025-02-23T12:20:00.000Z"),
       timestampAkhir: new Date("2025-02-23T12:45:00.000Z"),
+      fileUrl: "private://cctv/us07-demo-a1-1.mp4",
       catatan: "Rekaman lorong lantai 2",
       cctv: {
         kodeKamera: "CCTV-GKU-07",
@@ -176,6 +177,8 @@ export const mockDetailKasusDTO: DetailKasusDTO = {
       catatan: "Rekaman lorong lantai 2",
       kodeKamera: "CCTV-GKU-07",
       posisi: "Selasar Lantai 2 Sayap Barat",
+      videoTersedia: true,
+      videoUrl: "/satgas-ppks/daftar-laporan/lap-us04-001/cctv/cctv-bkt-001",
     },
   ],
   riwayatStatus: [

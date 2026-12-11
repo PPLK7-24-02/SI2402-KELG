@@ -73,9 +73,9 @@ export default function SatgasFrame({
         <div className="ml-auto flex items-center gap-3">
           {aksiHeader}
 
-          <button
-            type="button"
-            aria-label="Notifikasi"
+          <Link
+            href="/satgas-ppks/notifikasippks"
+            aria-label="Buka notifikasi"
             className="relative rounded-xl border border-[#e5edf2] bg-white p-2 text-[#60748b] transition hover:border-[#107b73] hover:text-[#107b73]"
           >
             <Bell className="h-5 w-5" />
@@ -87,7 +87,7 @@ export default function SatgasFrame({
             {indikatorNotif === true && (
               <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-red-500" />
             )}
-          </button>
+          </Link>
 
           {petugas ? (
             <div className="flex items-center gap-2">

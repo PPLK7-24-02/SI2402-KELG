@@ -61,7 +61,7 @@ export default async function BuatLaporanPage() {
   return (
     <div className="flex min-h-screen overflow-x-clip bg-[#f3f6fa] text-[#193652]">
       <SidebarPelapor
-        emergencyReport={{ path: "/emergency-report" }}
+        emergencyReport={{ path: "/pelapor/emergency-report" }}
       />
 
       <main className="min-w-0 flex-1">

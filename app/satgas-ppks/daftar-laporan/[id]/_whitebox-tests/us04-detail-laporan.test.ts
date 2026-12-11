@@ -1,8 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, resolve, sep } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -44,6 +45,8 @@ interface HarnessOptions {
   } | null;
   satgasRecord?: { idSatgasPPKS: string; nama: string; email: string } | null;
   laporanRow?: RawDetailKasusRow | null;
+  buktiCctvRow?: { idBuktiCCTV: string; fileUrl: string } | null;
+  uploadDir?: string;
   throwDbError?: boolean;
 }
 
@@ -69,6 +72,9 @@ function createHarness(options: HarnessOptions = {}) {
     laporan: {
       findUnique: (args: { where: { idLaporan: string } }) => Promise<RawDetailKasusRow | null>;
       update: (args: { where: { idLaporan: string }; data: { status: string } }) => Promise<{ status: string; updatedAt: Date }>;
+    };
+    buktiCCTV: {
+      findFirst: (args: { where: { idBuktiCCTV: string; laporanId: string } }) => Promise<{ idBuktiCCTV: string; fileUrl: string } | null>;
     };
     riwayatPenanganan: {
       create: (args: { data: Record<string, unknown> }) => Promise<Record<string, unknown>>;
@@ -99,6 +105,24 @@ function createHarness(options: HarnessOptions = {}) {
           status: args.data.status,
           updatedAt: new Date("2025-02-24T08:10:00.000Z"),
         };
+      },
+    },
+    buktiCCTV: {
+      findFirst: async (args: { where: { idBuktiCCTV: string; laporanId: string } }) => {
+        dbCalls.push({ op: "buktiCCTV.findFirst", args });
+        if (options.throwDbError) throw new Error("Simulated DB connection error");
+        if (options.buktiCctvRow !== undefined) {
+          return options.buktiCctvRow;
+        }
+        if (!currentLaporan || args.where.laporanId !== currentLaporan.idLaporan) {
+          return null;
+        }
+        const match = currentLaporan.buktiCCTV.find(
+          (item) => item.idBuktiCCTV === args.where.idBuktiCCTV
+        );
+        return match && match.fileUrl
+          ? { idBuktiCCTV: match.idBuktiCCTV, fileUrl: match.fileUrl }
+          : null;
       },
     },
     riwayatPenanganan: {
@@ -189,6 +213,12 @@ function createHarness(options: HarnessOptions = {}) {
     function scopedRequire(specifier: string): unknown {
       if (specifier === "@/lib/prisma") return { __esModule: true, default: dbMock };
       if (specifier === "@/lib/auth") return { authOptions: {} };
+      if (specifier === "@/lib/report-files") {
+        return {
+          getReportUploadDirectory: () =>
+            options.uploadDir ?? resolve(repoRoot, ".private-uploads"),
+        };
+      }
       if (specifier === "next-auth") {
         return {
           getServerSession: async () =>
@@ -675,7 +705,7 @@ describe("US-04 White Box Testing - Detail Laporan Kasus & Manajemen Status Pena
       assert.equal(htmlAnon.includes("1301210099"), false);
     });
 
-    it("TC-15: [AC-01.4 Render Bukti] Merender tautan bukti pendukung /api/laporan/bukti/[idBukti] serta kondisi kosong", () => {
+    it("TC-15: [AC-01.4 Render Bukti & Pemutar CCTV] Merender tautan bukti, pemutar <video controls> saat video CCTV tersedia, dan menyembunyikan pemutar saat hanya referensi", () => {
       const h = createHarness();
       const BuktiPendukungCard = h.loadModule("components/BuktiPendukungCard.tsx")
         .default as React.ComponentType<{
@@ -693,7 +723,30 @@ describe("US-04 White Box Testing - Detail Laporan Kasus & Manajemen Status Pena
       assert.match(htmlWithEvidence, /\/api\/laporan\/bukti\/bkt-001/);
       assert.match(htmlWithEvidence, /kronologi-kejadian\.pdf/);
       assert.match(htmlWithEvidence, /CCTV-GKU-07/);
+      assert.match(htmlWithEvidence, /<video[^>]*controls/);
+      assert.match(
+        htmlWithEvidence,
+        /\/satgas-ppks\/daftar-laporan\/lap-us04-001\/cctv\/cctv-bkt-001/
+      );
+      assert.match(htmlWithEvidence, /Buka Video/);
       assert.match(htmlWithEvidence, /3 item/);
+
+      const htmlRefOnlyCctv = renderToStaticMarkup(
+        React.createElement(BuktiPendukungCard, {
+          buktiLaporan: [],
+          buktiCCTV: [
+            {
+              ...mockDetailKasusDTO.buktiCCTV[0],
+              videoTersedia: false,
+              videoUrl: null,
+            },
+          ],
+        })
+      );
+      assert.match(htmlRefOnlyCctv, /Referensi rekaman CCTV/);
+      assert.match(htmlRefOnlyCctv, /Referensi saja · video belum tersedia/);
+      assert.equal(htmlRefOnlyCctv.includes("<video"), false);
+      assert.equal(htmlRefOnlyCctv.includes("Buka Video"), false);
 
       const htmlEmpty = renderToStaticMarkup(
         React.createElement(BuktiPendukungCard, {
@@ -750,6 +803,121 @@ describe("US-04 White Box Testing - Detail Laporan Kasus & Manajemen Status Pena
       assert.match(historyHtml, /Status diubah dari Diterima menjadi Diverifikasi/);
       assert.match(historyHtml, /Rina Santoso \(satgas-001\)/);
       assert.match(historyHtml, /Laporan diterima/);
+    });
+
+    it("TC-17: [Bukti CCTV Availability & Streaming Route] Memeriksa ketersediaan cuplikan, memblokir non-SATGAS & path traversal, serta mendukung Range 206", async () => {
+      const tempRoot = mkdtempSync(join(tmpdir(), "safespace-cctv-test-"));
+      try {
+        const cctvDir = join(tempRoot, "cctv");
+        mkdirSync(cctvDir, { recursive: true });
+        const clipBytes = Buffer.from("0123456789ABCDEF");
+        writeFileSync(join(cctvDir, "clip-valid.mp4"), clipBytes);
+
+        const rawWithClips: RawDetailKasusRow = {
+          ...mockRawKasusNonAnonim,
+          buktiCCTV: [
+            {
+              ...mockRawKasusNonAnonim.buktiCCTV[0],
+              idBuktiCCTV: "cctv-real",
+              fileUrl: "private://cctv/clip-valid.mp4",
+            },
+            {
+              ...mockRawKasusNonAnonim.buktiCCTV[0],
+              idBuktiCCTV: "cctv-ref",
+              fileUrl: "ref://CCTV-GKU-07",
+            },
+            {
+              ...mockRawKasusNonAnonim.buktiCCTV[0],
+              idBuktiCCTV: "cctv-missing",
+              fileUrl: "private://cctv/tidak-ada.mp4",
+            },
+          ],
+        };
+
+        const hService = createHarness({
+          laporanRow: rawWithClips,
+          uploadDir: tempRoot,
+        });
+        const service = hService.loadModule("service.ts") as {
+          getDetailKasusById: (
+            id: string
+          ) => Promise<{ status: string; data?: DetailKasusDTO }>;
+        };
+        const detail = await service.getDetailKasusById(rawWithClips.idLaporan);
+        assert.equal(detail.status, "FOUND");
+        assert.equal(detail.data?.buktiCCTV[0].videoTersedia, true);
+        assert.equal(
+          detail.data?.buktiCCTV[0].videoUrl,
+          `/satgas-ppks/daftar-laporan/${rawWithClips.idLaporan}/cctv/cctv-real`
+        );
+        assert.equal(detail.data?.buktiCCTV[1].videoTersedia, false);
+        assert.equal(detail.data?.buktiCCTV[1].videoUrl, null);
+        assert.equal(detail.data?.buktiCCTV[2].videoTersedia, false);
+        assert.equal(detail.data?.buktiCCTV[2].videoUrl, null);
+
+        // Proteksi path traversal pada cctv-media.ts
+        const media = hService.loadModule("cctv-media.ts") as {
+          parseCctvClipUrl: (u: string) => { kind: string };
+          parseByteRange: (h: string | null, s: number) => { start: number; end: number } | null;
+        };
+        assert.equal(media.parseCctvClipUrl("private://cctv/../secret.mp4").kind, "none");
+        assert.equal(media.parseCctvClipUrl("private://cctv/script.exe").kind, "none");
+        assert.deepEqual(media.parseByteRange("bytes=0-3", 16), { start: 0, end: 3 });
+        assert.equal(media.parseByteRange("bytes=99-100", 16), null);
+
+        // Route handler: non-SATGAS ditolak 403
+        const hForbidden = createHarness({
+          session: { user: { id: "pel-01", role: "PELAPOR" } },
+          buktiCctvRow: { idBuktiCCTV: "cctv-real", fileUrl: "private://cctv/clip-valid.mp4" },
+          uploadDir: tempRoot,
+        });
+        const routeForbidden = hForbidden.loadModule("cctv/[idBuktiCCTV]/route.ts") as {
+          GET: (req: Request, ctx: { params: Promise<{ id: string; idBuktiCCTV: string }> }) => Promise<Response>;
+        };
+        const res403 = await routeForbidden.GET(
+          new Request("http://localhost:3000/satgas-ppks/daftar-laporan/lap-us04-001/cctv/cctv-real"),
+          { params: Promise.resolve({ id: "lap-us04-001", idBuktiCCTV: "cctv-real" }) }
+        );
+        assert.equal(res403.status, 403);
+
+        // Route handler: SATGAS valid mendapat 200 penuh dan 206 Partial Content dengan Range
+        const hSatgas = createHarness({
+          buktiCctvRow: { idBuktiCCTV: "cctv-real", fileUrl: "private://cctv/clip-valid.mp4" },
+          uploadDir: tempRoot,
+        });
+        const routeSatgas = hSatgas.loadModule("cctv/[idBuktiCCTV]/route.ts") as {
+          GET: (req: Request, ctx: { params: Promise<{ id: string; idBuktiCCTV: string }> }) => Promise<Response>;
+          HEAD: (req: Request, ctx: { params: Promise<{ id: string; idBuktiCCTV: string }> }) => Promise<Response>;
+        };
+        const res200 = await routeSatgas.GET(
+          new Request("http://localhost:3000/satgas-ppks/daftar-laporan/lap-us04-001/cctv/cctv-real"),
+          { params: Promise.resolve({ id: "lap-us04-001", idBuktiCCTV: "cctv-real" }) }
+        );
+        assert.equal(res200.status, 200);
+        assert.equal(res200.headers.get("content-type"), "video/mp4");
+        assert.equal(await res200.text(), "0123456789ABCDEF");
+
+        const res206 = await routeSatgas.GET(
+          new Request("http://localhost:3000/satgas-ppks/daftar-laporan/lap-us04-001/cctv/cctv-real", {
+            headers: { range: "bytes=2-5" },
+          }),
+          { params: Promise.resolve({ id: "lap-us04-001", idBuktiCCTV: "cctv-real" }) }
+        );
+        assert.equal(res206.status, 206);
+        assert.equal(res206.headers.get("content-range"), "bytes 2-5/16");
+        assert.equal(await res206.text(), "2345");
+
+        const resHead = await routeSatgas.HEAD(
+          new Request("http://localhost:3000/satgas-ppks/daftar-laporan/lap-us04-001/cctv/cctv-real", {
+            method: "HEAD",
+          }),
+          { params: Promise.resolve({ id: "lap-us04-001", idBuktiCCTV: "cctv-real" }) }
+        );
+        assert.equal(resHead.status, 200);
+        assert.equal(resHead.headers.get("content-length"), "16");
+      } finally {
+        rmSync(tempRoot, { recursive: true, force: true });
+      }
     });
   });
 });

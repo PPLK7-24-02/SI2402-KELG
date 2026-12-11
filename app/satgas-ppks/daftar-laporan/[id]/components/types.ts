@@ -35,6 +35,8 @@ export interface BuktiCCTVDTO {
   catatan: string | null;
   kodeKamera: string;
   posisi: string;
+  videoTersedia: boolean;
+  videoUrl: string | null;
 }
 
 export interface PelaporDetailDTO {

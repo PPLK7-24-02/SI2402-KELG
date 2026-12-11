@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { parseCctvClipUrl, resolvePrivateCctvFilePath } from "./cctv-media";
 import type {
   DetailKasusDTO,
   JenisLaporanValue,
@@ -71,6 +72,7 @@ export interface RawDetailKasusRow {
     tanggalRekaman: Date;
     timestampMulai: Date;
     timestampAkhir: Date;
+    fileUrl?: string | null;
     catatan: string | null;
     cctv: {
       kodeKamera: string;
@@ -142,7 +144,10 @@ export async function verifySatgasActor(
   };
 }
 
-export function shapeDetailKasus(raw: RawDetailKasusRow): DetailKasusDTO {
+export function shapeDetailKasus(
+  raw: RawDetailKasusRow,
+  cctvAvailability?: ReadonlyMap<string, boolean>
+): DetailKasusDTO {
   return {
     idLaporan: raw.idLaporan,
     nomorKasus: raw.nomorKasus,
@@ -178,15 +183,34 @@ export function shapeDetailKasus(raw: RawDetailKasusRow): DetailKasusDTO {
       tipeFile: b.tipeFile,
       uploadAt: b.uploadAt.toISOString(),
     })),
-    buktiCCTV: raw.buktiCCTV.map((c) => ({
-      idBuktiCCTV: c.idBuktiCCTV,
-      tanggalRekaman: c.tanggalRekaman.toISOString(),
-      timestampMulai: c.timestampMulai.toISOString(),
-      timestampAkhir: c.timestampAkhir.toISOString(),
-      catatan: c.catatan,
-      kodeKamera: c.cctv.kodeKamera,
-      posisi: c.cctv.posisi,
-    })),
+    buktiCCTV: raw.buktiCCTV.map((c) => {
+      const parsedClip = parseCctvClipUrl(c.fileUrl);
+      let videoTersedia = false;
+      let videoUrl: string | null = null;
+
+      if (parsedClip.kind === "direct") {
+        videoTersedia = true;
+        videoUrl = parsedClip.url;
+      } else if (parsedClip.kind === "private") {
+        const available = cctvAvailability ? Boolean(cctvAvailability.get(c.idBuktiCCTV)) : true;
+        if (available) {
+          videoTersedia = true;
+          videoUrl = `/satgas-ppks/daftar-laporan/${encodeURIComponent(raw.idLaporan)}/cctv/${encodeURIComponent(c.idBuktiCCTV)}`;
+        }
+      }
+
+      return {
+        idBuktiCCTV: c.idBuktiCCTV,
+        tanggalRekaman: c.tanggalRekaman.toISOString(),
+        timestampMulai: c.timestampMulai.toISOString(),
+        timestampAkhir: c.timestampAkhir.toISOString(),
+        catatan: c.catatan,
+        kodeKamera: c.cctv.kodeKamera,
+        posisi: c.cctv.posisi,
+        videoTersedia,
+        videoUrl,
+      };
+    }),
     riwayatStatus: raw.riwayatPenanganan.map((r) => ({
       idRiwayat: r.idRiwayat,
       jenisAktivitas: r.jenisAktivitas,
@@ -202,7 +226,10 @@ export function shapeDetailKasus(raw: RawDetailKasusRow): DetailKasusDTO {
 
 export async function getDetailKasusById(
   idLaporan: string,
-  db = prisma
+  db = prisma,
+  options?: {
+    checkPrivateClipExists?: (fileUrl: string) => Promise<boolean>;
+  }
 ): Promise<
   | { status: "FOUND"; data: DetailKasusDTO }
   | { status: "NOT_FOUND" }
@@ -277,6 +304,7 @@ export async function getDetailKasusById(
             tanggalRekaman: true,
             timestampMulai: true,
             timestampAkhir: true,
+            fileUrl: true,
             catatan: true,
             cctv: {
               select: {
@@ -313,9 +341,24 @@ export async function getDetailKasusById(
       return { status: "NOT_FOUND" };
     }
 
+    const rawRow = raw as unknown as RawDetailKasusRow;
+    const checkClipExists =
+      options?.checkPrivateClipExists ??
+      (async (url: string) => (await resolvePrivateCctvFilePath(url)) !== null);
+
+    const cctvAvailability = new Map<string, boolean>();
+    await Promise.all(
+      rawRow.buktiCCTV.map(async (c) => {
+        const parsed = parseCctvClipUrl(c.fileUrl);
+        if (parsed.kind === "private" && c.fileUrl) {
+          cctvAvailability.set(c.idBuktiCCTV, await checkClipExists(c.fileUrl));
+        }
+      })
+    );
+
     return {
       status: "FOUND",
-      data: shapeDetailKasus(raw as unknown as RawDetailKasusRow),
+      data: shapeDetailKasus(rawRow, cctvAvailability),
     };
   } catch (error) {
     console.error("[US-04 DETAIL_KASUS] Gagal memuat detail laporan:", error);

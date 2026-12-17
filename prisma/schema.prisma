@@ -433,3 +433,41 @@ model KontenEdukasi {
   satgasId String
   satgas   SatgasPPKS @relation(fields: [satgasId], references: [idSatgasPPKS])
 }
+
+// US-19/US-20 — persistent idempotency and cooldown ledger.
+// Keep receipt references even if operational alert is subsequently removed.
+model AiIngestReceipt {
+  eventId           String              @id @db.Char(36)
+  payloadHash       String              @db.Char(64)
+  cctvId            String              @db.VarChar(30)
+  jenisIsyarat      String              @db.VarChar(100)
+  deteksiAIId       String              @db.VarChar(30)
+  incidentId        String              @db.VarChar(30)
+  laporanId         String?             @db.VarChar(30)
+  disposition       AiIngestDisposition
+  notificationCount Int                 @default(0) @db.UnsignedInt
+  payload           Json
+  receivedAt        DateTime            @db.DateTime(3)
+
+  @@index([cctvId, receivedAt], map: "ai_ingest_camera_time")
+  @@index([cctvId, jenisIsyarat, disposition, receivedAt], map: "ai_ingest_cooldown")
+  @@index([incidentId, receivedAt], map: "ai_ingest_incident_time")
+  @@map("ai_ingest_receipt")
+}
+
+enum AiIngestDisposition {
+  CREATED
+  GROUPED
+}
+
+// One immutable review per incident (the existing workflow is PENDING -> final).
+// No FK so the audit is retained if an incident/account is later deleted.
+model AiIncidentReview {
+  incidentId       String                  @id @db.VarChar(30)
+  satgasId         String                  @db.VarChar(30)
+  statusVerifikasi StatusVerifikasiIncident
+  catatan          String                  @db.Text
+  reviewedAt       DateTime                @db.DateTime(3)
+
+  @@map("ai_incident_review")
+}

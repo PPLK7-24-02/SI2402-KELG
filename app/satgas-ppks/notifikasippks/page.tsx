@@ -6,12 +6,13 @@ import prisma from "@/lib/prisma";
 import SatgasFrame from "../components/SatgasFrame";
 import { verifySatgasActor } from "../daftar-laporan/[id]/service";
 import NotifPPKS, { type StatusChangeNotification } from "./notifppks";
+import AiNotifications from "./ai-notifications";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "Notifikasi | SAFE SPACE Satgas PPKS",
-  description: "Riwayat perubahan status laporan dan pemberitahuan pelapor.",
+  description: "Notifikasi Incident Alert AI dan riwayat perubahan status laporan.",
 };
 
 export default async function NotifikasiPPKSPage() {
@@ -65,7 +66,7 @@ export default async function NotifikasiPPKSPage() {
     >
       <section className="mb-6 rounded-2xl border border-[#e5edf2] bg-white px-6 py-6 shadow-sm sm:px-7">
         <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#26998f]">
-          PEMBARUAN LAPORAN
+          NOTIFIKASI PPKS
         </p>
         <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -73,8 +74,7 @@ export default async function NotifikasiPPKSPage() {
               Notifikasi
             </h1>
             <p className="mt-2 max-w-2xl text-xs leading-6 text-slate-500">
-              Perubahan status laporan yang dicatat Satgas tampil di sini dan
-              otomatis tersedia pada notifikasi pelapor.
+              Notifikasi indikasi AI dan riwayat perubahan status laporan tersedia di sini.
             </p>
           </div>
           <span className="rounded-full bg-[#edf9f7] px-3 py-1.5 text-[10px] font-bold text-[#287c74]">
@@ -83,6 +83,8 @@ export default async function NotifikasiPPKSPage() {
         </div>
       </section>
 
+      <AiNotifications />
+      <h2 className="mb-3 text-base font-extrabold text-[#193652]">Riwayat perubahan status laporan</h2>
       <NotifPPKS notifications={notifications} />
     </SatgasFrame>
   );

@@ -27,7 +27,7 @@ function RecordingPlayer({ item, laporanId }: { item: Recording; laporanId: stri
   return <div>
     <video ref={video} controls playsInline preload="metadata" aria-label="Pemutar rekaman CCTV" className="aspect-video w-full bg-[#142633]"
       src={source}
-      onError={() => setFailed(true)} onTimeUpdate={() => setElapsed(video.current?.currentTime ?? 0)} />
+      onError={() => setFailed(true)} onLoadedData={() => setFailed(false)} onTimeUpdate={() => setElapsed(video.current?.currentTime ?? 0)} />
     <p className="px-5 py-3 text-xs text-[#60748b]" aria-label="Waktu pemutaran">Posisi pemutaran: {Math.floor(elapsed)} detik · {formatWib(new Date(new Date(item.waktuMulai).getTime() + elapsed * 1000).toISOString())} WIB</p>
     {failed && <div role="alert" className="mx-5 mb-5 rounded-xl bg-red-50 p-4 text-sm text-red-800">File video gagal dimuat. Periksa sesi atau ketersediaan file. <button type="button" className="font-bold underline" onClick={() => { setFailed(false); video.current?.load(); }}>Coba muat video lagi</button></div>}
   </div>;

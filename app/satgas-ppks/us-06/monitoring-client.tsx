@@ -5,10 +5,11 @@ import { useEffect, useReducer, useState, type FormEvent } from "react";
 import type { z } from "zod";
 import SatgasFrame from "../components/SatgasFrame";
 import type { SatgasSidebarInfo } from "../components/SidebarSatgas";
-import { CheckCircle, FileText, Search, Video } from "../components/icons";
+import { CheckCircle, FileText, History, Search, Video } from "../components/icons";
 import { cameraResultSchema, casePageSchema, type CaseOption } from "./contracts";
 import { cameraReducer, initialCameraState } from "./camera-state";
 import RecordingWorkspace from "../us-07/recording-workspace";
+import LiveMonitoringWorkspace from "./live-monitoring-workspace";
 
 const endpoint = "/api/satgas-ppks/monitoring-cctv/kasus";
 const secondaryClass = "rounded-xl border border-[#dce7ed] bg-white px-4 py-2.5 text-sm font-semibold text-[#193652] hover:bg-slate-50 disabled:opacity-50";
@@ -23,7 +24,7 @@ async function readData<T>(url: string, schema: z.ZodType<T>, signal: AbortSigna
   return schema.parse(body.data);
 }
 
-export default function MonitoringClient({ satgas }: { satgas: SatgasSidebarInfo }) {
+function RecordingMode() {
   const [cases, setCases] = useState<CaseOption[]>([]);
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState<string | null>(null);
@@ -77,13 +78,7 @@ export default function MonitoringClient({ satgas }: { satgas: SatgasSidebarInfo
   const selectedCamera = state.data?.cameras.find((camera) => camera.idCCTV === state.selectedId);
   const location = state.data?.lokasi;
 
-  return <SatgasFrame satgas={satgas} jejak={[{ label: "Monitoring CCTV" }]} judul="Monitoring CCTV">
-    <div className="mx-auto max-w-[1600px] space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Monitoring CCTV</h1>
-        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[#60748b]">Lihat kamera dan rekaman yang tersedia berdasarkan lokasi serta waktu kejadian kasus.</p>
-      </div>
-
+  return (
       <RecordingWorkspace key={`${generation}:${state.selectedId ?? ""}`} context={selectedCamera && state.data && location ? {
         laporanId: state.caseId, nomorKasus: state.data.laporan.nomorKasus,
         cctvId: selectedCamera.idCCTV, kodeKamera: selectedCamera.kodeKamera, posisi: selectedCamera.posisi,
@@ -167,6 +162,35 @@ export default function MonitoringClient({ satgas }: { satgas: SatgasSidebarInfo
         </div>}
       </div>
       </RecordingWorkspace>
-    </div>
-  </SatgasFrame>;
+  );
+}
+
+
+export default function MonitoringClient({ satgas }: { satgas: SatgasSidebarInfo }) {
+  const [mode, setMode] = useState<"live" | "recording">("live");
+  return (
+    <SatgasFrame satgas={satgas} jejak={[{ label: "Monitoring CCTV" }]} judul="Monitoring CCTV">
+      <div className="mx-auto max-w-[1600px] space-y-6">
+        <header>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Monitoring CCTV</h1>
+          <p className="mt-2 text-sm text-[#60748b]">
+            {mode === "live"
+              ? "Pantau kondisi kamera dan lokasi kampus secara langsung."
+              : "Cari dan periksa rekaman berdasarkan lokasi serta waktu kejadian kasus."}
+          </p>
+        </header>
+        <nav aria-label="Mode monitoring CCTV" className="flex flex-wrap gap-2 rounded-2xl border border-[#dce7ed] bg-white p-2 shadow-sm">
+          <button type="button" aria-pressed={mode === "live"} onClick={() => setMode("live")}
+            className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition sm:flex-none ${mode === "live" ? "bg-[#107b73] text-white shadow-sm" : "text-[#60748b] hover:bg-slate-100"}`}>
+            <Video className="h-5 w-5" /> Live Monitoring
+          </button>
+          <button type="button" aria-pressed={mode === "recording"} onClick={() => setMode("recording")}
+            className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition sm:flex-none ${mode === "recording" ? "bg-[#107b73] text-white shadow-sm" : "text-[#60748b] hover:bg-slate-100"}`}>
+            <History className="h-5 w-5" /> Riwayat Rekaman
+          </button>
+        </nav>
+        {mode === "live" ? <LiveMonitoringWorkspace /> : <RecordingMode />}
+      </div>
+    </SatgasFrame>
+  );
 }

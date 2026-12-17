@@ -1,9 +1,17 @@
+
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
-import type { DashboardMonitoringData } from "@/app/api/satgas-ppks/dashboard/route";
+import { useAiPolling } from "./useAiPolling";
+
+import type { AlertSummary } from "@/lib/ai/dto";
+
+import type {
+  DashboardMonitoringData,
+} from "@/app/api/satgas-ppks/dashboard/route";
+
 import {
   AlertTriangle,
   ArrowRight,
@@ -15,706 +23,1479 @@ import {
   Search,
   ShieldCheck,
   Video,
+  Siren,
+  XCircle,
 } from "./icons";
+
 import SatgasFrame from "./SatgasFrame";
 
-type SatgasInfo = { name: string; email: string; initials: string };
-type JenisPeriode = "bulanan" | "semester" | "tahunan" | "rentang";
-type TabDistribusi = "status" | "kategori" | "lokasi";
+/* =====================================================
+   TYPES
+===================================================== */
 
-const PILIHAN_PERIODE: { value: JenisPeriode; label: string }[] = [
+type SatgasInfo = {
+  name: string;
+  email: string;
+  initials: string;
+};
+
+type JenisPeriode =
+  | "bulanan"
+  | "semester"
+  | "tahunan"
+  | "rentang";
+
+type TabDistribusi =
+  | "status"
+  | "kategori"
+  | "lokasi";
+
+type AiDashboardData = {
+  periode: {
+    dari: string;
+    sampai: string;
+  };
+
+  ringkasan: {
+    total: number;
+    pending: number;
+    terverifikasi: number;
+    ditolak: number;
+  };
+
+  alerts: AlertSummary[];
+
+  diperbaruiPada: string;
+};
+
+/* =====================================================
+   CONFIGURATION
+===================================================== */
+
+const CARD =
+  "rounded-2xl border border-[#e5edf2] bg-white p-5";
+
+const INPUT =
+  "rounded-xl border border-[#dce7ed] bg-white px-3 py-2 text-sm text-[#193652] outline-none focus:border-[#107b73]";
+
+const LINK_BUTTON =
+  "inline-flex items-center gap-2 rounded-xl border border-[#dce7ed] px-3 py-2 text-xs font-semibold text-[#193652] hover:border-[#107b73] hover:text-[#107b73]";
+
+const PILIHAN_PERIODE: {
+  value: JenisPeriode;
+  label: string;
+}[] = [
   { value: "bulanan", label: "Bulanan" },
   { value: "semester", label: "Semesteran" },
   { value: "tahunan", label: "Tahunan" },
   { value: "rentang", label: "Rentang Tanggal" },
 ];
 
-const STATUS_BADGE: Record<string, { label: string; kelas: string }> = {
-  DITERIMA: { label: "Diterima", kelas: "text-[#2563eb] bg-[#eff6ff] border-[#bfdbfe]" },
-  DIVERIFIKASI: { label: "Diverifikasi", kelas: "text-[#7c3aed] bg-[#f5f3ff] border-[#ddd6fe]" },
-  DITANGANI: { label: "Ditangani", kelas: "text-[#0369a1] bg-[#f0f9ff] border-[#bae6fd]" },
-  SELESAI: { label: "Selesai", kelas: "text-[#16a34a] bg-[#f0fdf4] border-[#bbf7d0]" },
-  TIDAK_VALID: { label: "Tidak Valid", kelas: "text-[#dc2626] bg-[#fef2f2] border-[#fecaca]" },
+const STATUS_ALERT: Record<
+  string,
+  { label: string; kelas: string }
+> = {
+  PENDING: {
+    label: "Menunggu verifikasi",
+    kelas:
+      "bg-amber-50 text-amber-700 border-amber-200",
+  },
+
+  TERVERIFIKASI: {
+    label: "Indikasi terverifikasi",
+    kelas:
+      "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+
+  DITOLAK: {
+    label: "Indikasi ditolak",
+    kelas:
+      "bg-red-50 text-red-700 border-red-200",
+  },
 };
 
-const URGENSI: Record<string, { label: string; warna: string; titik: string }> = {
-  RENDAH: { label: "Rendah", warna: "text-[#16a34a]", titik: "bg-[#22c55e]" },
-  SEDANG: { label: "Sedang", warna: "text-[#d97706]", titik: "bg-[#f59e0b]" },
-  TINGGI: { label: "Tinggi", warna: "text-[#dc2626]", titik: "bg-[#ef4444]" },
-  DARURAT: { label: "Darurat", warna: "text-[#9333ea]", titik: "bg-[#a855f7]" },
+const STATUS_LAPORAN: Record<string, string> = {
+  DITERIMA: "Diterima",
+  DIVERIFIKASI: "Diverifikasi",
+  DITANGANI: "Ditangani",
+  SELESAI: "Selesai",
+  TIDAK_VALID: "Tidak valid",
 };
 
-const STATUS_ALERT: Record<string, { label: string; kelas: string }> = {
-  PENDING: { label: "Menunggu Verifikasi", kelas: "text-[#b45309] bg-[#fffbeb] border-[#fde68a]" },
-  TERVERIFIKASI: { label: "Terverifikasi", kelas: "text-[#16a34a] bg-[#f0fdf4] border-[#bbf7d0]" },
-  DITOLAK: { label: "Ditolak", kelas: "text-[#64748b] bg-[#f1f5f9] border-[#e2e8f0]" },
-};
+const WARNA = [
+  "#107b73",
+  "#2563eb",
+  "#f59e0b",
+  "#7c3aed",
+  "#ef4444",
+  "#94a3b8",
+];
 
-const WARNA_DONAT = ["#107b73", "#2563eb", "#f59e0b", "#7c3aed", "#ef4444", "#94a3b8"];
-const MAKS_IRISAN = 5;
+/* =====================================================
+   DATE UTILITIES
+===================================================== */
 
-function formatIso(tanggal: Date) {
-  const bulan = String(tanggal.getMonth() + 1).padStart(2, "0");
-  const hari = String(tanggal.getDate()).padStart(2, "0");
-  return `${tanggal.getFullYear()}-${bulan}-${hari}`;
-}
-
-// Tahun akademik dimulai Agustus: Ganjil = Agu–Jan, Genap = Feb–Jul.
-function semesterSaatIni(sekarang: Date) {
-  const bulan = sekarang.getMonth() + 1;
-  const tahun = sekarang.getFullYear();
-  if (bulan >= 8) return { tahunAwal: tahun, jenis: "ganjil" as const };
-  if (bulan === 1) return { tahunAwal: tahun - 1, jenis: "ganjil" as const };
-  return { tahunAwal: tahun - 1, jenis: "genap" as const };
-}
-
-function daftarSemester(sekarang: Date, jumlah: number) {
-  const hasil: { value: string; label: string }[] = [];
-  let { tahunAwal, jenis } = semesterSaatIni(sekarang);
-  for (let i = 0; i < jumlah; i++) {
-    hasil.push({
-      value: `${tahunAwal}-${jenis}`,
-      label: `${jenis === "ganjil" ? "Ganjil" : "Genap"} ${tahunAwal}/${tahunAwal + 1}`,
-    });
-    if (jenis === "genap") jenis = "ganjil";
-    else {
-      jenis = "genap";
-      tahunAwal -= 1;
-    }
-  }
-  return hasil;
-}
-
-function rentangSemester(nilai: string) {
-  const [tahun, jenis] = nilai.split("-");
-  const tahunAwal = Number(tahun);
-  return jenis === "ganjil"
-    ? { dari: new Date(tahunAwal, 7, 1), sampai: new Date(tahunAwal + 1, 0, 31) }
-    : { dari: new Date(tahunAwal + 1, 1, 1), sampai: new Date(tahunAwal + 1, 6, 31) };
-}
-
-function formatTanggalIso(iso: string) {
-  const [tahun, bulan, hari] = iso.split("-").map(Number);
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  }).format(new Date(tahun, bulan - 1, hari));
+function hariIniWib() {
+  return new Date(
+    Date.now() + 7 * 60 * 60 * 1000
+  ).toISOString().slice(0, 10);
 }
 
 function formatTanggal(iso: string) {
   return new Intl.DateTimeFormat("id-ID", {
     day: "numeric",
-    month: "short",
+    month: "long",
     year: "numeric",
+    timeZone: "Asia/Jakarta",
   }).format(new Date(iso));
+}
+
+function formatTanggalIso(iso: string) {
+  return formatTanggal(
+    `${iso}T00:00:00+07:00`
+  );
 }
 
 function formatWaktu(iso: string) {
   return new Intl.DateTimeFormat("id-ID", {
     day: "numeric",
     month: "short",
+    year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-  }).format(new Date(iso));
+    timeZone: "Asia/Jakarta",
+  }).format(new Date(iso)) + " WIB";
 }
 
-function KosongInfo({ teks }: { teks: string }) {
-  return (
-    <p className="rounded-xl bg-[#f5f8fb] px-4 py-8 text-center text-sm text-[#71839c]">
-      {teks}
-    </p>
-  );
+function tanggalUTC(
+  tahun: number,
+  bulan: number,
+  hari: number
+) {
+  return new Date(
+    Date.UTC(tahun, bulan, hari)
+  ).toISOString().slice(0, 10);
 }
 
-function GrafikTren({ tren }: { tren: DashboardMonitoringData["tren"] }) {
-  const L = 640;
-  const T = 220;
-  const pad = { kiri: 32, kanan: 12, atas: 16, bawah: 28 };
-  const lebar = L - pad.kiri - pad.kanan;
-  const tinggi = T - pad.atas - pad.bawah;
-  const maks = Math.max(4, ...tren.data.map((d) => d.jumlah));
-  const skalaMaks = Math.ceil(maks / 4) * 4;
-  const n = tren.data.length;
-  const langkahLabel = Math.max(1, Math.ceil(n / 8));
+function daftarSemester(today: string) {
+  const tahun = Number(today.slice(0, 4));
+  const bulan = Number(today.slice(5, 7));
 
-  const titik = tren.data.map((d, i) => ({
-    ...d,
-    x: pad.kiri + (n === 1 ? lebar / 2 : (i / (n - 1)) * lebar),
-    y: pad.atas + tinggi - (d.jumlah / skalaMaks) * tinggi,
-  }));
-  const garis = titik.map((p, i) => `${i === 0 ? "M" : "L"}${p.x},${p.y}`).join(" ");
-  const area = `${garis} L${titik[n - 1].x},${pad.atas + tinggi} L${titik[0].x},${pad.atas + tinggi} Z`;
-  const total = tren.data.reduce((t, d) => t + d.jumlah, 0);
+  let tahunAwal =
+    bulan >= 8 ? tahun : tahun - 1;
 
+  let jenis: "ganjil" | "genap" =
+    bulan >= 8 || bulan === 1
+      ? "ganjil"
+      : "genap";
+
+  return Array.from({ length: 6 }, () => {
+    const result = {
+      value: `${tahunAwal}-${jenis}`,
+      label: `${
+        jenis === "ganjil" ? "Ganjil" : "Genap"
+      } ${tahunAwal}/${tahunAwal + 1}`,
+    };
+
+    if (jenis === "genap") {
+      jenis = "ganjil";
+    } else {
+      jenis = "genap";
+      tahunAwal--;
+    }
+
+    return result;
+  });
+}
+
+/* =====================================================
+   UI COMPONENTS
+===================================================== */
+
+function EmptyState({
+  text,
+}: {
+  text: string;
+}) {
   return (
-    <div>
-      <div className="mb-2 flex items-center gap-2 text-xs text-[#71839c]">
-        <span className="h-2 w-2 rounded-full bg-[#107b73]" />
-        Jumlah laporan per {tren.satuan} · total {total}
-      </div>
-      <svg viewBox={`0 0 ${L} ${T}`} className="h-auto w-full" role="img" aria-label="Grafik tren laporan">
-        {[0, 1, 2, 3, 4].map((i) => {
-          const y = pad.atas + (tinggi / 4) * i;
-          return (
-            <g key={i}>
-              <line x1={pad.kiri} x2={L - pad.kanan} y1={y} y2={y} stroke="#eef3f7" />
-              <text x={pad.kiri - 8} y={y + 4} textAnchor="end" fontSize="11" fill="#94a3b8">
-                {(skalaMaks / 4) * (4 - i)}
-              </text>
-            </g>
-          );
-        })}
-        <path d={area} fill="#107b73" fillOpacity="0.08" />
-        <path d={garis} fill="none" stroke="#107b73" strokeWidth="2.5" strokeLinejoin="round" />
-        {titik.map((p, i) => (
-          <g key={p.label}>
-            <circle cx={p.x} cy={p.y} r={n > 40 ? 2.5 : 4} fill="white" stroke="#107b73" strokeWidth="2">
-              <title>{`${p.label}: ${p.jumlah} laporan`}</title>
-            </circle>
-            {i % langkahLabel === 0 && (
-              <text x={p.x} y={T - 8} textAnchor="middle" fontSize="11" fill="#71839c">
-                {p.label}
-              </text>
-            )}
-          </g>
-        ))}
-      </svg>
+    <div className="rounded-xl bg-[#f5f8fb] px-4 py-7 text-center text-sm text-[#71839c]">
+      {text}
     </div>
   );
 }
 
-function DistribusiDonat({ distribusi }: { distribusi: DashboardMonitoringData["distribusi"] }) {
-  const [tab, setTab] = useState<TabDistribusi>("status");
-  const sumber = distribusi[tab];
-  const total = sumber.reduce((t, d) => t + d.jumlah, 0);
+function ErrorState({
+  message,
+  retry,
+}: {
+  message: string;
+  retry: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="flex items-center justify-between gap-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+    >
+      <span>{message}</span>
 
-  const irisan =
-    sumber.length > MAKS_IRISAN
-      ? [
-          ...sumber.slice(0, MAKS_IRISAN - 1),
-          {
-            nama: "Lainnya",
-            jumlah: sumber.slice(MAKS_IRISAN - 1).reduce((t, d) => t + d.jumlah, 0),
-          },
-        ]
-      : sumber;
+      <button
+        type="button"
+        onClick={retry}
+        className="shrink-0 font-semibold underline"
+      >
+        Coba lagi
+      </button>
+    </div>
+  );
+}
 
-  const r = 42;
-  const keliling = 2 * Math.PI * r;
-  const panjangIrisan = irisan.map((d) => (d.jumlah / total) * keliling);
-  const awalIrisan = panjangIrisan.map((_, i) =>
-    panjangIrisan.slice(0, i).reduce((t, p) => t + p, 0)
+function StatCard({
+  label,
+  value,
+  description,
+  icon: Icon,
+  color,
+}: {
+  label: string;
+  value: number | string;
+  description: string;
+  icon: typeof Video;
+  color: string;
+}) {
+  return (
+    <div className={CARD}>
+      <div className="flex items-start gap-3">
+
+        <div
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${color}`}
+        >
+          <Icon className="h-5 w-5" />
+        </div>
+
+        <div className="min-w-0">
+          <p className="text-sm text-[#52677f]">
+            {label}
+          </p>
+
+          <p className="mt-1 text-3xl font-black text-[#193652]">
+            {value}
+          </p>
+
+          <p className="mt-2 text-xs text-[#71839c]">
+            {description}
+          </p>
+        </div>
+
+      </div>
+    </div>
+  );
+}
+
+/* =====================================================
+   REPORT TREND CHART
+===================================================== */
+
+function GrafikTren({
+  tren,
+}: {
+  tren: DashboardMonitoringData["tren"];
+}) {
+  const total = tren.data.reduce(
+    (sum, item) => sum + item.jumlah,
+    0
+  );
+
+  if (!tren.data.length || total === 0) {
+    return (
+      <EmptyState text="Belum ada laporan pada periode ini." />
+    );
+  }
+
+  const width = 640;
+  const height = 220;
+  const left = 36;
+  const right = 16;
+  const top = 16;
+  const bottom = 30;
+
+  const chartWidth = width - left - right;
+  const chartHeight = height - top - bottom;
+
+  const maximum =
+    Math.ceil(
+      Math.max(
+        4,
+        ...tren.data.map((item) => item.jumlah)
+      ) / 4
+    ) * 4;
+
+  const points = tren.data.map((item, index) => ({
+    ...item,
+
+    x:
+      left +
+      (tren.data.length === 1
+        ? chartWidth / 2
+        : (index / (tren.data.length - 1)) *
+          chartWidth),
+
+    y:
+      top +
+      chartHeight -
+      (item.jumlah / maximum) * chartHeight,
+  }));
+
+  const line = points
+    .map((point, index) =>
+      `${index === 0 ? "M" : "L"}${point.x},${point.y}`
+    )
+    .join(" ");
+
+  const base = top + chartHeight;
+
+  const area =
+    `${line} L${points[points.length - 1].x},${base}` +
+    ` L${points[0].x},${base} Z`;
+
+  const labelStep = Math.max(
+    1,
+    Math.ceil(points.length / 8)
   );
 
   return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className="h-auto w-full"
+      role="img"
+      aria-label="Grafik tren laporan formal"
+    >
+      {[0, 1, 2, 3, 4].map((index) => {
+        const y =
+          top + (chartHeight / 4) * index;
+
+        return (
+          <g key={index}>
+            <line
+              x1={left}
+              x2={width - right}
+              y1={y}
+              y2={y}
+              stroke="#eef3f7"
+            />
+
+            <text
+              x={left - 8}
+              y={y + 4}
+              fontSize="11"
+              textAnchor="end"
+              fill="#94a3b8"
+            >
+              {(maximum / 4) * (4 - index)}
+            </text>
+          </g>
+        );
+      })}
+
+      <path
+        d={area}
+        fill="#107b73"
+        fillOpacity="0.08"
+      />
+
+      <path
+        d={line}
+        fill="none"
+        stroke="#107b73"
+        strokeWidth="2.5"
+      />
+
+      {points.map((point, index) => (
+        <g key={`${point.label}-${index}`}>
+          <circle
+            cx={point.x}
+            cy={point.y}
+            r="3.5"
+            stroke="#107b73"
+            strokeWidth="2"
+            fill="white"
+          >
+            <title>
+              {point.label}: {point.jumlah} laporan
+            </title>
+          </circle>
+
+          {index % labelStep === 0 && (
+            <text
+              x={point.x}
+              y={height - 8}
+              fontSize="10"
+              textAnchor="middle"
+              fill="#71839c"
+            >
+              {point.label}
+            </text>
+          )}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/* =====================================================
+   REPORT DISTRIBUTION
+===================================================== */
+
+function DistribusiDonat({
+  distribusi,
+}: {
+  distribusi: DashboardMonitoringData["distribusi"];
+}) {
+  const [tab, setTab] =
+    useState<TabDistribusi>("status");
+
+  const source = distribusi[tab].filter(
+    (item) => item.jumlah > 0
+  );
+
+  const total = source.reduce(
+    (sum, item) => sum + item.jumlah,
+    0
+  );
+
+  const items =
+    source.length > 5
+      ? [
+          ...source.slice(0, 4),
+          {
+            nama: "Lainnya",
+            jumlah: source
+              .slice(4)
+              .reduce(
+                (sum, item) =>
+                  sum + item.jumlah,
+                0
+              ),
+          },
+        ]
+      : source;
+
+  let position = 0;
+
+  const gradient = total
+    ? items.map((item, index) => {
+        const start = position;
+
+        position +=
+          (item.jumlah / total) * 100;
+
+        return `${WARNA[index % WARNA.length]} ${start}% ${position}%`;
+      }).join(", ")
+    : "";
+
+  return (
     <div>
-      <div className="mb-4 grid grid-cols-3 gap-1 rounded-xl bg-[#f0f4f8] p-1" role="tablist">
-        {(["status", "kategori", "lokasi"] as const).map((t) => (
+      <div className="mb-5 grid grid-cols-3 gap-1 rounded-xl bg-[#f0f4f8] p-1">
+
+        {(
+          ["status", "kategori", "lokasi"] as const
+        ).map((value) => (
           <button
-            key={t}
             type="button"
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={`rounded-lg py-1.5 text-xs font-semibold capitalize transition ${
-              tab === t ? "bg-white text-[#107b73] shadow-sm" : "text-[#60748b] hover:text-[#193652]"
+            key={value}
+            onClick={() => setTab(value)}
+            aria-pressed={tab === value}
+            className={`rounded-lg py-2 text-xs font-semibold capitalize ${
+              tab === value
+                ? "bg-white text-[#107b73] shadow-sm"
+                : "text-[#71839c]"
             }`}
           >
-            {t}
+            {value}
           </button>
         ))}
+
       </div>
 
-      {total === 0 ? (
-        <KosongInfo teks="Belum ada laporan pada periode ini." />
+      {!total ? (
+        <EmptyState text="Belum ada laporan pada periode ini." />
       ) : (
-        <div className="flex flex-col items-center gap-5 sm:flex-row lg:flex-col xl:flex-row">
-          <div className="relative h-36 w-36 shrink-0">
-            <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
-              <circle cx="50" cy="50" r={r} fill="none" stroke="#eef3f7" strokeWidth="12" />
-              {irisan.map((d, i) => (
-                <circle
-                  key={d.nama}
-                  cx="50"
-                  cy="50"
-                  r={r}
-                  fill="none"
-                  stroke={WARNA_DONAT[i % WARNA_DONAT.length]}
-                  strokeWidth="12"
-                  strokeDasharray={`${panjangIrisan[i]} ${keliling - panjangIrisan[i]}`}
-                  strokeDashoffset={-awalIrisan[i]}
-                >
-                  <title>{`${d.nama}: ${d.jumlah}`}</title>
-                </circle>
-              ))}
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-2xl font-black text-[#193652]">{total}</span>
-              <span className="text-[11px] text-[#71839c]">Total</span>
+        <div className="space-y-5">
+
+          <div
+            className="relative mx-auto flex h-40 w-40 items-center justify-center rounded-full"
+            style={{
+              background: `conic-gradient(${gradient})`,
+            }}
+          >
+            <div className="flex h-28 w-28 flex-col items-center justify-center rounded-full bg-white">
+              <span className="text-2xl font-black">
+                {total}
+              </span>
+              <span className="text-xs text-[#71839c]">
+                Laporan
+              </span>
             </div>
           </div>
-          <ul className="w-full min-w-0 space-y-2">
-            {irisan.map((d, i) => (
-              <li key={d.nama} className="flex items-center gap-2 text-sm">
-                <span
-                  className="h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: WARNA_DONAT[i % WARNA_DONAT.length] }}
-                />
-                <span className="min-w-0 flex-1 truncate text-[#52677f]" title={d.nama}>
-                  {d.nama}
-                </span>
-                <span className="font-bold text-[#193652]">{d.jumlah}</span>
-                <span className="w-9 text-right text-xs text-[#71839c]">
-                  {Math.round((d.jumlah / total) * 100)}%
-                </span>
-              </li>
-            ))}
-          </ul>
+
+          {items.map((item, index) => (
+            <div
+              key={item.nama}
+              className="flex items-center gap-2 text-sm"
+            >
+              <span
+                className="h-3 w-3 shrink-0 rounded-full"
+                style={{
+                  backgroundColor:
+                    WARNA[index % WARNA.length],
+                }}
+              />
+
+              <span className="flex-1 text-[#52677f]">
+                {item.nama}
+              </span>
+
+              <strong>{item.jumlah}</strong>
+
+              <span className="w-10 text-right text-xs text-[#71839c]">
+                {Math.round(
+                  (item.jumlah / total) * 100
+                )}%
+              </span>
+            </div>
+          ))}
+
         </div>
       )}
     </div>
   );
 }
 
-export default function DashboardMonitoring({ satgas }: { satgas: SatgasInfo }) {
-  const sekarang = useMemo(() => new Date(), []);
-  const opsiSemester = useMemo(() => daftarSemester(sekarang, 6), [sekarang]);
-  const opsiTahun = useMemo(
-    () => Array.from({ length: 5 }, (_, i) => sekarang.getFullYear() - i),
-    [sekarang]
-  );
-  const [jenisPeriode, setJenisPeriode] = useState<JenisPeriode>("bulanan");
-  const [bulan, setBulan] = useState(formatIso(sekarang).slice(0, 7));
-  const [semester, setSemester] = useState(opsiSemester[0].value);
-  const [tahun, setTahun] = useState(String(sekarang.getFullYear()));
-  const [rentangDari, setRentangDari] = useState(
-    formatIso(new Date(sekarang.getFullYear(), sekarang.getMonth(), 1))
-  );
-  const [rentangSampai, setRentangSampai] = useState(formatIso(sekarang));
+/* =====================================================
+   MAIN DASHBOARD
+===================================================== */
 
-  const [data, setData] = useState<DashboardMonitoringData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [muatUlang, setMuatUlang] = useState(0);
+export default function DashboardMonitoring({
+  satgas,
+}: {
+  satgas: SatgasInfo;
+}) {
+  const today = useMemo(
+    () => hariIniWib(),
+    []
+  );
+
+  const currentYear = Number(
+    today.slice(0, 4)
+  );
+
+  const semesters = useMemo(
+    () => daftarSemester(today),
+    [today]
+  );
+
+  const [jenisPeriode, setJenisPeriode] =
+    useState<JenisPeriode>("bulanan");
+
+  const [bulan, setBulan] =
+    useState(today.slice(0, 7));
+
+  const [semester, setSemester] =
+    useState(semesters[0].value);
+
+  const [tahun, setTahun] =
+    useState(String(currentYear));
+
+  const [rentangDari, setRentangDari] =
+    useState(`${today.slice(0, 7)}-01`);
+
+  const [rentangSampai, setRentangSampai] =
+    useState(today);
+
+  /* ===================================================
+     PERIOD FILTER
+  =================================================== */
 
   const periode = useMemo(() => {
     if (jenisPeriode === "bulanan") {
-      const [t, b] = bulan.split("-").map(Number);
-      if (!t || !b) return null;
-      return { dari: formatIso(new Date(t, b - 1, 1)), sampai: formatIso(new Date(t, b, 0)) };
-    }
-    if (jenisPeriode === "semester") {
-      const r = rentangSemester(semester);
-      return { dari: formatIso(r.dari), sampai: formatIso(r.sampai) };
-    }
-    if (jenisPeriode === "tahunan") {
-      return { dari: `${tahun}-01-01`, sampai: `${tahun}-12-31` };
-    }
-    if (!rentangDari || !rentangSampai || rentangDari > rentangSampai) return null;
-    return { dari: rentangDari, sampai: rentangSampai };
-  }, [jenisPeriode, bulan, semester, tahun, rentangDari, rentangSampai]);
+      const [year, month] =
+        bulan.split("-").map(Number);
 
-  useEffect(() => {
-    if (!periode) return;
-    const controller = new AbortController();
-
-    async function ambilData() {
-      setLoading(true);
-      setError("");
-      try {
-        const query = new URLSearchParams(periode!).toString();
-        const response = await fetch(`/api/satgas-ppks/dashboard?${query}`, {
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        const hasil = await response.json();
-        if (!response.ok || !hasil.success) {
-          throw new Error(hasil.message ?? "Data dashboard tidak dapat dimuat.");
-        }
-        setData(hasil.data);
-      } catch (err) {
-        if (controller.signal.aborted) return;
-        setError(err instanceof Error ? err.message : "Data dashboard tidak dapat dimuat.");
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
+      if (
+        !year ||
+        !month ||
+        month < 1 ||
+        month > 12
+      ) {
+        return null;
       }
+
+      return {
+        dari: tanggalUTC(year, month - 1, 1),
+        sampai: tanggalUTC(year, month, 0),
+      };
     }
 
-    ambilData();
-    return () => controller.abort();
-  }, [periode, muatUlang]);
+    if (jenisPeriode === "semester") {
+      const [yearText, jenis] =
+        semester.split("-");
 
-  const segarkan = () => setMuatUlang((n) => n + 1);
+      const year = Number(yearText);
+
+      if (!year) return null;
+
+      return jenis === "ganjil"
+        ? {
+            dari: `${year}-08-01`,
+            sampai: `${year + 1}-01-31`,
+          }
+        : {
+            dari: `${year + 1}-02-01`,
+            sampai: `${year + 1}-07-31`,
+          };
+    }
+
+    if (jenisPeriode === "tahunan") {
+      return {
+        dari: `${tahun}-01-01`,
+        sampai: `${tahun}-12-31`,
+      };
+    }
+
+    if (
+      !rentangDari ||
+      !rentangSampai ||
+      rentangDari > rentangSampai
+    ) {
+      return null;
+    }
+
+    return {
+      dari: rentangDari,
+      sampai: rentangSampai,
+    };
+
+  }, [
+    jenisPeriode,
+    bulan,
+    semester,
+    tahun,
+    rentangDari,
+    rentangSampai,
+  ]);
+
+  const query = periode
+    ? new URLSearchParams(periode).toString()
+    : null;
+
+  /* ===================================================
+     SYNCHRONIZED DATA FETCHING
+  =================================================== */
+
+  const laporanFeed =
+    useAiPolling<DashboardMonitoringData>(
+      query
+        ? `/api/satgas-ppks/dashboard?${query}`
+        : null,
+      10000
+    );
+
+  const aiFeed =
+    useAiPolling<AiDashboardData>(
+      query
+        ? `/api/satgas-ppks/dashboard/ai?${query}`
+        : null,
+      10000
+    );
+
+  const laporan = laporanFeed.data;
+  const ai = aiFeed.data;
+
+  const aiSummary = ai?.ringkasan;
+  const reportSummary = laporan?.ringkasan;
+
+  const latestAlerts = ai?.alerts ?? [];
+
+  function refreshAll() {
+    laporanFeed.refresh();
+    aiFeed.refresh();
+  }
+
   const namaDepan = satgas.name.split(" ")[0];
-  const kontrolInput =
-    "rounded-xl border border-[#dce7ed] bg-white px-3 py-2 text-sm text-[#193652] outline-none focus:border-[#107b73]";
-
-  const kartu = data
-    ? (() => {
-        const r = data.ringkasan;
-        const selisih = r.masuk - r.masukPeriodeSebelumnya;
-        return [
-          {
-            label: "Laporan Masuk",
-            nilai: r.masuk,
-            keterangan: `${selisih >= 0 ? "+" : ""}${selisih} dari periode sebelumnya`,
-            icon: FileText,
-            ikon: "bg-[#e7f5f2] text-[#107b73]",
-          },
-          {
-            label: "Perlu Diverifikasi",
-            nilai: r.perluVerifikasi,
-            keterangan: `${r.perluVerifikasiUrgensiTinggi} berurgensi tinggi`,
-            icon: Clock,
-            ikon: "bg-[#fff7ed] text-[#d97706]",
-          },
-          {
-            label: "Sedang Ditangani",
-            nilai: r.sedangDitangani,
-            keterangan: `${r.diverifikasi} diverifikasi · ${r.ditangani} ditangani`,
-            icon: Search,
-            ikon: "bg-[#eff6ff] text-[#2563eb]",
-          },
-          {
-            label: "Laporan Selesai",
-            nilai: r.selesai,
-            keterangan: `${r.masuk ? Math.round((r.selesai / r.masuk) * 100) : 0}% dari total laporan`,
-            icon: CheckCircle,
-            ikon: "bg-[#f0fdf4] text-[#16a34a]",
-          },
-        ];
-      })()
-    : [];
 
   return (
     <SatgasFrame
       satgas={satgas}
       jejak={[{ label: "Dashboard" }]}
       judul="Dashboard Monitoring PPKS"
-      indikatorNotif={data?.incidentAlert.some((a) => a.statusVerifikasi === "PENDING") ?? false}
     >
-        <div className="space-y-6">
-          {/* Sapaan + filter periode */}
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-black text-[#193652]">Selamat datang, {namaDepan}</h1>
-              <p className="mt-1 text-sm text-[#71839c]">
-                Pantau laporan dan aktivitas penanganan kasus dalam satu tempat.
-              </p>
-            </div>
+      <div className="mx-auto max-w-[1600px] space-y-6">
 
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={jenisPeriode}
-                onChange={(e) => setJenisPeriode(e.target.value as JenisPeriode)}
-                aria-label="Jenis periode"
-                className={kontrolInput}
-              >
-                {PILIHAN_PERIODE.map((p) => (
-                  <option key={p.value} value={p.value}>{p.label}</option>
-                ))}
-              </select>
-              {jenisPeriode === "bulanan" && (
-                <input
-                  type="month"
-                  value={bulan}
-                  onChange={(e) => setBulan(e.target.value)}
-                  aria-label="Pilih bulan"
-                  className={kontrolInput}
-                />
-              )}
-              {jenisPeriode === "semester" && (
-                <select
-                  value={semester}
-                  onChange={(e) => setSemester(e.target.value)}
-                  aria-label="Pilih semester"
-                  className={kontrolInput}
-                >
-                  {opsiSemester.map((s) => (
-                    <option key={s.value} value={s.value}>{s.label}</option>
-                  ))}
-                </select>
-              )}
-              {jenisPeriode === "tahunan" && (
-                <select
-                  value={tahun}
-                  onChange={(e) => setTahun(e.target.value)}
-                  aria-label="Pilih tahun"
-                  className={kontrolInput}
-                >
-                  {opsiTahun.map((t) => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
-                </select>
-              )}
-              {jenisPeriode === "rentang" && (
-                <>
-                  <input
-                    type="date"
-                    value={rentangDari}
-                    max={rentangSampai || undefined}
-                    onChange={(e) => setRentangDari(e.target.value)}
-                    aria-label="Tanggal mulai"
-                    className={kontrolInput}
-                  />
-                  <span className="text-sm text-[#71839c]">s/d</span>
-                  <input
-                    type="date"
-                    value={rentangSampai}
-                    min={rentangDari || undefined}
-                    onChange={(e) => setRentangSampai(e.target.value)}
-                    aria-label="Tanggal akhir"
-                    className={kontrolInput}
-                  />
-                </>
-              )}
-              <button
-                type="button"
-                onClick={segarkan}
-                disabled={loading}
-                title="Perbarui data"
-                aria-label="Perbarui data"
-                className="rounded-xl border border-[#dce7ed] bg-white p-2.5 text-[#52677f] transition hover:border-[#107b73] hover:text-[#107b73] disabled:opacity-60"
-              >
-                <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              </button>
-            </div>
+        {/* HEADER */}
+
+        <header className="flex flex-wrap items-end justify-between gap-4">
+
+          <div>
+            <h1 className="text-2xl font-black text-[#193652]">
+              Selamat datang, {namaDepan}
+            </h1>
+
+            <p className="mt-1 text-sm text-[#71839c]">
+              Pantau indikasi AI, laporan dan perkembangan
+              penanganan kasus.
+            </p>
           </div>
 
-          <p className="-mt-3 text-xs text-[#71839c]">
-            {periode
-              ? <>Periode: <span className="font-semibold text-[#193652]">{formatTanggalIso(periode.dari)} – {formatTanggalIso(periode.sampai)}</span></>
-              : "Tanggal mulai tidak boleh setelah tanggal akhir."}
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
 
-          {error && (
-            <div className="flex items-start gap-3 rounded-2xl border border-[#fecaca] bg-[#fef2f2] px-4 py-3">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#dc2626]" />
-              <div className="flex-1">
-                <p className="text-sm font-semibold text-[#991b1b]">{error}</p>
-                <button
-                  type="button"
-                  onClick={segarkan}
-                  className="mt-1 text-xs font-semibold text-[#dc2626] underline"
+            <select
+              value={jenisPeriode}
+              onChange={(event) =>
+                setJenisPeriode(
+                  event.target.value as JenisPeriode
+                )
+              }
+              className={INPUT}
+              aria-label="Jenis periode"
+            >
+              {PILIHAN_PERIODE.map((item) => (
+                <option
+                  key={item.value}
+                  value={item.value}
                 >
-                  Coba lagi
-                </button>
-              </div>
-            </div>
-          )}
-
-          {!data && loading && (
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="h-28 animate-pulse rounded-2xl bg-white" />
+                  {item.label}
+                </option>
               ))}
-            </div>
-          )}
+            </select>
 
-          {data && (
-            <div className={`space-y-6 transition-opacity ${loading ? "opacity-60" : ""}`}>
-              {/* Kartu ringkasan */}
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                {kartu.map((k) => (
-                  <div key={k.label} className="rounded-2xl border border-[#e5edf2] bg-white p-5">
-                    <div className="flex items-start gap-3">
-                      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${k.ikon}`}>
-                        <k.icon className="h-5 w-5" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-sm text-[#52677f]">{k.label}</p>
-                        <p className="mt-1 text-3xl font-black text-[#193652]">{k.nilai}</p>
-                        <p className="mt-1 text-xs text-[#71839c]">{k.keterangan}</p>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+            {jenisPeriode === "bulanan" && (
+              <input
+                type="month"
+                value={bulan}
+                onChange={(event) =>
+                  setBulan(event.target.value)
+                }
+                className={INPUT}
+                aria-label="Pilih bulan"
+              />
+            )}
 
-              {/* Tren + distribusi */}
-              <div className="grid gap-6 lg:grid-cols-3">
-                <section className="rounded-2xl border border-[#e5edf2] bg-white p-5 lg:col-span-2">
-                  <h2 className="text-base font-bold text-[#193652]">Tren laporan kasus</h2>
-                  <p className="mb-4 mt-0.5 text-xs text-[#71839c]">
-                    Jumlah laporan yang diterima per {data.tren.satuan} pada periode terpilih.
-                  </p>
-                  {data.ringkasan.masuk === 0 ? (
-                    <KosongInfo teks="Belum ada laporan pada periode ini." />
-                  ) : (
-                    <GrafikTren tren={data.tren} />
-                  )}
-                </section>
-
-                <section className="rounded-2xl border border-[#e5edf2] bg-white p-5">
-                  <h2 className="text-base font-bold text-[#193652]">Distribusi laporan</h2>
-                  <p className="mb-4 mt-0.5 text-xs text-[#71839c]">
-                    {data.ringkasan.masuk} laporan berdasarkan status, kategori, dan lokasi.
-                  </p>
-                  <DistribusiDonat distribusi={data.distribusi} />
-                </section>
-              </div>
-
-              {/* Laporan terbaru */}
-              <section className="rounded-2xl border border-[#e5edf2] bg-white p-5">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-base font-bold text-[#193652]">Laporan kasus terbaru</h2>
-                    <p className="mt-0.5 text-xs text-[#71839c]">5 laporan terakhir pada periode terpilih.</p>
-                  </div>
-                  <Link
-                    href="/satgas-ppks/daftar-laporan"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#dce7ed] px-3 py-2 text-xs font-semibold text-[#193652] transition hover:border-[#107b73] hover:text-[#107b73]"
+            {jenisPeriode === "semester" && (
+              <select
+                value={semester}
+                onChange={(event) =>
+                  setSemester(event.target.value)
+                }
+                className={INPUT}
+                aria-label="Pilih semester"
+              >
+                {semesters.map((item) => (
+                  <option
+                    key={item.value}
+                    value={item.value}
                   >
-                    Lihat Semua Laporan <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {jenisPeriode === "tahunan" && (
+              <select
+                value={tahun}
+                onChange={(event) =>
+                  setTahun(event.target.value)
+                }
+                className={INPUT}
+                aria-label="Pilih tahun"
+              >
+                {Array.from(
+                  { length: 5 },
+                  (_, index) =>
+                    currentYear - index
+                ).map((year) => (
+                  <option key={year} value={year}>
+                    {year}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {jenisPeriode === "rentang" && (
+              <>
+                <input
+                  type="date"
+                  value={rentangDari}
+                  max={rentangSampai}
+                  onChange={(event) =>
+                    setRentangDari(
+                      event.target.value
+                    )
+                  }
+                  className={INPUT}
+                  aria-label="Tanggal awal"
+                />
+
+                <span className="text-sm">s/d</span>
+
+                <input
+                  type="date"
+                  value={rentangSampai}
+                  min={rentangDari}
+                  onChange={(event) =>
+                    setRentangSampai(
+                      event.target.value
+                    )
+                  }
+                  className={INPUT}
+                  aria-label="Tanggal akhir"
+                />
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={refreshAll}
+              disabled={!periode}
+              title="Segarkan semua data"
+              aria-label="Segarkan semua data"
+              className={`${INPUT} p-2.5 disabled:opacity-50`}
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${
+                  laporanFeed.loading ||
+                  aiFeed.loading
+                    ? "animate-spin"
+                    : ""
+                }`}
+              />
+            </button>
+
+          </div>
+
+        </header>
+
+        <p className="text-xs text-[#71839c]">
+          {periode
+            ? `Periode: ${formatTanggalIso(
+                periode.dari
+              )} – ${formatTanggalIso(
+                periode.sampai
+              )} (WIB)`
+            : "Periode tanggal belum valid."}
+        </p>
+
+        {/* INVALID PERIOD */}
+
+        {!periode && (
+          <ErrorState
+            message="Pilih periode tanggal yang valid."
+            retry={refreshAll}
+          />
+        )}
+
+        {periode && (
+          <>
+
+            {/* =========================================
+                AI MONITORING SUMMARY
+            ========================================== */}
+
+            <section className="space-y-4">
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+
+                <div>
+                  <h2 className="text-lg font-bold text-[#193652]">
+                    Ringkasan Incident Alert AI
+                  </h2>
+
+                  <p className="mt-1 text-xs text-[#71839c]">
+                    Indikasi isyarat bantuan yang terdeteksi
+                    dari CCTV pada periode terpilih.
+                  </p>
                 </div>
 
-                {data.laporanTerbaru.length === 0 ? (
-                  <KosongInfo teks="Belum ada laporan pada periode ini." />
-                ) : (
-                  <div className="-mx-5 overflow-x-auto">
-                    <table className="w-full min-w-[640px] text-left text-sm">
-                      <thead>
-                        <tr className="border-y border-[#eef3f7] text-[11px] font-semibold tracking-wide text-[#71839c]">
-                          <th className="px-5 py-2.5">NOMOR KASUS</th>
-                          <th className="px-3 py-2.5">KATEGORI</th>
-                          <th className="px-3 py-2.5">TANGGAL LAPORAN</th>
-                          <th className="px-3 py-2.5">LOKASI</th>
-                          <th className="px-3 py-2.5">TINGKAT URGENSI</th>
-                          <th className="px-5 py-2.5">STATUS</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {data.laporanTerbaru.map((l) => {
-                          const urgensi = URGENSI[l.tingkatUrgensi];
-                          const status = STATUS_BADGE[l.status];
-                          return (
-                            <tr key={l.idLaporan} className="border-b border-[#f1f5f9] last:border-0">
-                              <td className="px-5 py-3 font-bold text-[#193652]">#{l.nomorKasus}</td>
-                              <td className="px-3 py-3 text-[#52677f]">{l.kategori}</td>
-                              <td className="px-3 py-3 text-[#52677f]">{formatTanggal(l.createdAt)}</td>
-                              <td className="px-3 py-3 text-[#52677f]">{l.lokasi}</td>
-                              <td className="px-3 py-3">
-                                <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${urgensi?.warna ?? "text-gray-500"}`}>
-                                  <span className={`h-2 w-2 rounded-full ${urgensi?.titik ?? "bg-gray-400"}`} />
-                                  {urgensi?.label ?? l.tingkatUrgensi}
-                                </span>
-                              </td>
-                              <td className="px-5 py-3">
-                                <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${status?.kelas ?? "border-gray-200 bg-gray-100 text-gray-600"}`}>
-                                  {status?.label ?? l.status}
-                                </span>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </section>
+                <Link
+                  href="/satgas-ppks/monitoring-cctv"
+                  className={LINK_BUTTON}
+                >
+                  <Video className="h-4 w-4" />
+                  Monitoring CCTV
+                </Link>
 
-              {/* Incident alert + aktivitas */}
-              <div className="grid gap-6 lg:grid-cols-3">
-                <section className="rounded-2xl border border-[#e5edf2] bg-white p-5 lg:col-span-2">
-                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-base font-bold text-[#193652]">Incident Alert AI</h2>
-                      <p className="mt-0.5 text-xs text-[#71839c]">Indikasi awal dari pemantauan CCTV.</p>
-                    </div>
-                    <Link
-                      href="/satgas-ppks/incident-alert"
-                      className="rounded-xl border border-[#dce7ed] px-3 py-2 text-xs font-semibold text-[#193652] transition hover:border-[#107b73] hover:text-[#107b73]"
-                    >
-                      Lihat Semua
-                    </Link>
-                  </div>
-                  <div className="mb-4 flex items-start gap-2 rounded-xl border border-[#bfdbfe] bg-[#eff6ff] px-3 py-2 text-xs text-[#1e40af]">
-                    <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    Sistem AI menampilkan indikasi awal dan wajib diverifikasi oleh petugas. Hasil tidak menyatakan terjadinya kekerasan.
-                  </div>
-
-                  {data.incidentAlert.length === 0 ? (
-                    <KosongInfo teks="Belum ada incident alert dari AI." />
-                  ) : (
-                    <ul className="space-y-3">
-                      {data.incidentAlert.map((a) => {
-                        const status = STATUS_ALERT[a.statusVerifikasi];
-                        return (
-                          <li
-                            key={a.idIncident}
-                            className={`flex flex-wrap items-center gap-4 rounded-xl border border-[#eef3f7] p-3 ${
-                              a.statusVerifikasi === "PENDING" ? "border-l-4 border-l-[#f59e0b]" : ""
-                            }`}
-                          >
-                            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[#f0f4f8] text-[#71839c]">
-                              <Video className="h-5 w-5" />
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <p className="font-bold text-[#193652]">{a.kodeKamera}</p>
-                              <p className="truncate text-xs text-[#71839c]">{a.lokasi}</p>
-                              <span className={`mt-1.5 inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${status?.kelas ?? ""}`}>
-                                {status?.label ?? a.statusVerifikasi}
-                              </span>
-                            </div>
-                            <div className="text-right">
-                              <p className="text-xs text-[#71839c]">{formatWaktu(a.waktuDeteksi)}</p>
-                              <p className="mt-1 text-lg font-black text-[#193652]">
-                                {Math.round(a.confidence * 100)}%
-                              </p>
-                              <p className="text-[10px] text-[#71839c]">keyakinan</p>
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </section>
-
-                <section className="rounded-2xl border border-[#e5edf2] bg-white p-5">
-                  <h2 className="text-base font-bold text-[#193652]">Aktivitas terbaru</h2>
-                  <p className="mb-4 mt-0.5 text-xs text-[#71839c]">Pembaruan penanganan kasus.</p>
-
-                  {data.aktivitasTerbaru.length === 0 ? (
-                    <KosongInfo teks="Belum ada aktivitas penanganan." />
-                  ) : (
-                    <ul className="space-y-4">
-                      {data.aktivitasTerbaru.map((r) => (
-                        <li key={r.idRiwayat} className="flex gap-3">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#e7f5f2] text-[#107b73]">
-                            <History className="h-4 w-4" />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-[#193652]">{r.jenisAktivitas}</p>
-                            <p className="text-xs text-[#52677f]">
-                              Kasus {r.nomorKasus} · {r.petugas}
-                            </p>
-                            <p className="mt-0.5 text-[11px] text-[#94a3b8]">{formatWaktu(r.createdAt)}</p>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <Link
-                    href="/satgas-ppks/riwayat-penanganan"
-                    className="mt-4 block rounded-xl border border-[#dce7ed] py-2 text-center text-xs font-semibold text-[#193652] transition hover:border-[#107b73] hover:text-[#107b73]"
-                  >
-                    Lihat Semua Aktivitas
-                  </Link>
-                </section>
               </div>
 
-              <p className="text-right text-[11px] text-[#71839c]">
-                Data diperbarui{" "}
-                {new Intl.DateTimeFormat("id-ID", {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                }).format(new Date(data.diperbaruiPada))}
-              </p>
-            </div>
-          )}
-        </div>
+              {aiFeed.error && (
+                <ErrorState
+                  message={
+                    ai
+                      ? "Pembaruan AI gagal. Menampilkan data terakhir."
+                      : "Data Incident Alert belum dapat dimuat."
+                  }
+                  retry={aiFeed.refresh}
+                />
+              )}
+
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
+                <StatCard
+                  label="Total Incident Alert"
+                  value={aiSummary?.total ?? "—"}
+                  description="Seluruh indikasi pada periode terpilih"
+                  icon={Siren}
+                  color="bg-teal-50 text-[#107b73]"
+                />
+
+                <StatCard
+                  label="Menunggu Verifikasi"
+                  value={aiSummary?.pending ?? "—"}
+                  description="Indikasi perlu ditinjau petugas"
+                  icon={Clock}
+                  color="bg-amber-50 text-amber-600"
+                />
+
+                <StatCard
+                  label="Indikasi Terverifikasi"
+                  value={
+                    aiSummary?.terverifikasi ?? "—"
+                  }
+                  description="Indikasi sudah ditinjau dan diverifikasi"
+                  icon={ShieldCheck}
+                  color="bg-emerald-50 text-emerald-600"
+                />
+
+                <StatCard
+                  label="Indikasi Ditolak"
+                  value={aiSummary?.ditolak ?? "—"}
+                  description="Indikasi tidak diterima saat pemeriksaan"
+                  icon={XCircle}
+                  color="bg-red-50 text-red-600"
+                />
+
+              </div>
+
+            </section>
+
+            {/* =========================================
+                LATEST INCIDENT ALERTS
+            ========================================== */}
+
+            <section className={CARD}>
+
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+
+                <div>
+                  <h2 className="font-bold text-[#193652]">
+                    Incident Alert AI Terbaru
+                  </h2>
+
+                  <p className="mt-1 text-xs text-[#71839c]">
+                    {ai
+                      ? `${latestAlerts.length} dari ${aiSummary?.total ?? 0} alert pada periode terpilih`
+                      : "Memuat data Incident Alert..."}
+                  </p>
+                </div>
+
+                <Link
+                  href="/satgas-ppks/incident-alert"
+                  className={LINK_BUTTON}
+                >
+                  Lihat Semua
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+
+              </div>
+
+              <div className="mb-4 flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
+                <ShieldCheck className="h-4 w-4 shrink-0" />
+
+                <p>
+                  Skor AI merupakan tingkat kemiripan
+                  gesture, bukan bukti terjadinya kekerasan.
+                  Pemeriksaan petugas tetap diperlukan.
+                </p>
+              </div>
+
+              {!ai ? (
+                <EmptyState
+                  text={
+                    aiFeed.error
+                      ? "Data AI belum tersedia."
+                      : "Memuat Incident Alert..."
+                  }
+                />
+              ) : latestAlerts.length === 0 ? (
+                <EmptyState text="Belum ada Incident Alert AI pada periode ini." />
+              ) : (
+                <div className="overflow-x-auto">
+
+                  <table className="w-full min-w-[820px] text-left text-sm">
+
+                    <thead className="bg-[#f5f8fb] text-xs text-[#52677f]">
+                      <tr>
+                        <th className="px-4 py-3">
+                          Kamera / lokasi
+                        </th>
+
+                        <th className="px-4 py-3">
+                          Waktu deteksi
+                        </th>
+
+                        <th className="px-4 py-3">
+                          Skor gesture
+                        </th>
+
+                        <th className="px-4 py-3">
+                          Observasi
+                        </th>
+
+                        <th className="px-4 py-3">
+                          Status
+                        </th>
+
+                        <th className="px-4 py-3">
+                          Aksi
+                        </th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {latestAlerts.map((alert) => {
+                        const status =
+                          STATUS_ALERT[
+                            alert.statusVerifikasi
+                          ];
+
+                        return (
+                          <tr
+                            key={alert.idIncident}
+                            className="border-b border-[#eef3f7]"
+                          >
+
+                            <td className="px-4 py-4">
+
+                              <div className="flex items-center gap-3">
+
+                                <span className="rounded-lg bg-teal-50 p-2 text-[#107b73]">
+                                  <Video className="h-5 w-5" />
+                                </span>
+
+                                <div>
+                                  <p className="font-bold text-[#193652]">
+                                    {alert.kodeKamera}
+                                  </p>
+
+                                  <p className="mt-1 text-xs text-[#71839c]">
+                                    {alert.lokasi}
+                                  </p>
+                                </div>
+
+                              </div>
+
+                            </td>
+
+                            <td className="px-4 py-4 text-xs text-[#52677f]">
+                              {formatWaktu(
+                                alert.waktuDeteksi
+                              )}
+                            </td>
+
+                            <td className="px-4 py-4 font-bold text-[#193652]">
+                              {(
+                                alert.confidence * 100
+                              ).toFixed(1)}%
+                            </td>
+
+                            <td className="px-4 py-4">
+                              {alert.observasiCount}
+                            </td>
+
+                            <td className="px-4 py-4">
+
+                              <span
+                                className={`inline-flex rounded-full border px-3 py-1 text-xs font-semibold ${
+                                  status?.kelas ??
+                                  "border-slate-200 bg-slate-50"
+                                }`}
+                              >
+                                {status?.label ??
+                                  alert.statusVerifikasi}
+                              </span>
+
+                            </td>
+
+                            <td className="px-4 py-4">
+
+                              <Link
+                                href={`/satgas-ppks/incident-alert?id=${encodeURIComponent(
+                                  alert.idIncident
+                                )}`}
+                                className={LINK_BUTTON}
+                              >
+                                Lihat detail
+                              </Link>
+
+                            </td>
+
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+
+                  </table>
+
+                </div>
+              )}
+
+              {ai && (
+                <p className="mt-4 text-right text-xs text-[#71839c]">
+                  Diperbarui:{" "}
+                  {formatWaktu(
+                    ai.diperbaruiPada
+                  )}
+                </p>
+              )}
+
+            </section>
+
+            {/* =========================================
+                FORMAL REPORT SUMMARY
+            ========================================== */}
+
+            <section className="space-y-4">
+
+              <div>
+                <h2 className="text-lg font-bold text-[#193652]">
+                  Ringkasan Laporan Formal
+                </h2>
+
+                <p className="mt-1 text-xs text-[#71839c]">
+                  Laporan kasus yang tercatat dalam sistem
+                  penanganan Satgas PPKS.
+                </p>
+              </div>
+
+              {laporanFeed.error && (
+                <ErrorState
+                  message={
+                    laporan
+                      ? "Pembaruan laporan gagal. Menampilkan data terakhir."
+                      : "Data laporan formal belum dapat dimuat."
+                  }
+                  retry={laporanFeed.refresh}
+                />
+              )}
+
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
+                <StatCard
+                  label="Laporan Masuk"
+                  value={reportSummary?.masuk ?? "—"}
+                  description={
+                    reportSummary
+                      ? `${
+                          reportSummary.masuk -
+                          reportSummary.masukPeriodeSebelumnya
+                        } dari periode sebelumnya`
+                      : "Memuat data laporan"
+                  }
+                  icon={FileText}
+                  color="bg-teal-50 text-[#107b73]"
+                />
+
+                <StatCard
+                  label="Perlu Diverifikasi"
+                  value={
+                    reportSummary?.perluVerifikasi ??
+                    "—"
+                  }
+                  description={
+                    reportSummary
+                      ? `${reportSummary.perluVerifikasiUrgensiTinggi} berurgensi tinggi`
+                      : "Memuat data verifikasi"
+                  }
+                  icon={Clock}
+                  color="bg-amber-50 text-amber-600"
+                />
+
+                <StatCard
+                  label="Sedang Ditangani"
+                  value={
+                    reportSummary?.sedangDitangani ??
+                    "—"
+                  }
+                  description={
+                    reportSummary
+                      ? `${reportSummary.diverifikasi} diverifikasi · ${reportSummary.ditangani} ditangani`
+                      : "Memuat data penanganan"
+                  }
+                  icon={Search}
+                  color="bg-blue-50 text-blue-600"
+                />
+
+                <StatCard
+                  label="Laporan Ditutup"
+                  value={
+                    reportSummary?.selesai ?? "—"
+                  }
+                  description="Laporan selesai atau berstatus tidak valid"
+                  icon={CheckCircle}
+                  color="bg-emerald-50 text-emerald-600"
+                />
+
+              </div>
+
+            </section>
+
+            {/* =========================================
+                REPORT TREND AND DISTRIBUTION
+            ========================================== */}
+
+            {laporan && (
+
+              <>
+
+                <div className="grid gap-6 lg:grid-cols-3">
+
+                  <section
+                    className={`${CARD} lg:col-span-2`}
+                  >
+                    <h2 className="font-bold text-[#193652]">
+                      Tren laporan kasus
+                    </h2>
+
+                    <p className="mb-5 mt-1 text-xs text-[#71839c]">
+                      Jumlah laporan formal per{" "}
+                      {laporan.tren.satuan}.
+                    </p>
+
+                    <GrafikTren
+                      tren={laporan.tren}
+                    />
+                  </section>
+
+                  <section className={CARD}>
+
+                    <h2 className="font-bold text-[#193652]">
+                      Distribusi laporan
+                    </h2>
+
+                    <p className="mb-5 mt-1 text-xs text-[#71839c]">
+                      Berdasarkan status, kategori, dan lokasi.
+                    </p>
+
+                    <DistribusiDonat
+                      distribusi={
+                        laporan.distribusi
+                      }
+                    />
+
+                  </section>
+
+                </div>
+
+                {/* =====================================
+                    LATEST FORMAL REPORTS
+                ====================================== */}
+
+                <section className={CARD}>
+
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+
+                    <div>
+                      <h2 className="font-bold text-[#193652]">
+                        Laporan kasus terbaru
+                      </h2>
+
+                      <p className="mt-1 text-xs text-[#71839c]">
+                        Lima laporan terakhir pada periode
+                        terpilih.
+                      </p>
+                    </div>
+
+                    <Link
+                      href="/satgas-ppks/daftar-laporan"
+                      className={LINK_BUTTON}
+                    >
+                      Lihat semua laporan
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+
+                  </div>
+
+                  {!laporan.laporanTerbaru.length ? (
+                    <EmptyState text="Belum ada laporan formal pada periode ini." />
+                  ) : (
+                    <div className="overflow-x-auto">
+
+                      <table className="w-full min-w-[700px] text-left text-sm">
+
+                        <thead className="bg-[#f5f8fb] text-xs text-[#52677f]">
+                          <tr>
+                            <th className="p-3">
+                              Nomor Kasus
+                            </th>
+
+                            <th className="p-3">
+                              Kategori
+                            </th>
+
+                            <th className="p-3">
+                              Lokasi
+                            </th>
+
+                            <th className="p-3">
+                              Tanggal
+                            </th>
+
+                            <th className="p-3">
+                              Urgensi
+                            </th>
+
+                            <th className="p-3">
+                              Status
+                            </th>
+                          </tr>
+                        </thead>
+
+                        <tbody>
+                          {laporan.laporanTerbaru.map(
+                            (item) => (
+                              <tr
+                                key={item.idLaporan}
+                                className="border-b border-[#eef3f7]"
+                              >
+                                <td className="p-3 font-semibold text-[#193652]">
+                                  {item.nomorKasus}
+                                </td>
+
+                                <td className="p-3">
+                                  {item.kategori}
+                                </td>
+
+                                <td className="p-3">
+                                  {item.lokasi}
+                                </td>
+
+                                <td className="p-3 text-xs">
+                                  {formatTanggal(
+                                    item.createdAt
+                                  )}
+                                </td>
+
+                                <td className="p-3 text-xs font-semibold">
+                                  {item.tingkatUrgensi}
+                                </td>
+
+                                <td className="p-3">
+                                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold">
+                                    {STATUS_LAPORAN[
+                                      item.status
+                                    ] ?? item.status}
+                                  </span>
+                                </td>
+
+                              </tr>
+                            )
+                          )}
+                        </tbody>
+
+                      </table>
+
+                    </div>
+                  )}
+
+                </section>
+
+                {/* =====================================
+                    RECENT CASE ACTIVITIES
+                ====================================== */}
+
+                <section className={CARD}>
+
+                  <div className="mb-4 flex items-center justify-between gap-3">
+
+                    <div>
+                      <h2 className="font-bold text-[#193652]">
+                        Aktivitas terbaru
+                      </h2>
+
+                      <p className="mt-1 text-xs text-[#71839c]">
+                        Riwayat penanganan kasus terbaru
+                        dari seluruh periode.
+                      </p>
+                    </div>
+
+                    <Link
+                      href="/satgas-ppks/riwayat-penanganan"
+                      className={LINK_BUTTON}
+                    >
+                      Lihat Riwayat
+                    </Link>
+
+                  </div>
+
+                  {!laporan.aktivitasTerbaru.length ? (
+                    <EmptyState text="Belum ada aktivitas penanganan." />
+                  ) : (
+                    <ul className="space-y-4">
+
+                      {laporan.aktivitasTerbaru.map(
+                        (item) => (
+                          <li
+                            key={item.idRiwayat}
+                            className="flex gap-3 rounded-xl border border-[#eef3f7] p-4"
+                          >
+
+                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-[#107b73]">
+                              <History className="h-5 w-5" />
+                            </span>
+
+                            <div>
+                              <p className="font-semibold text-[#193652]">
+                                {item.jenisAktivitas}
+                              </p>
+
+                              <p className="mt-1 text-xs text-[#52677f]">
+                                Kasus {item.nomorKasus} ·{" "}
+                                {item.petugas}
+                              </p>
+
+                              <p className="mt-1 text-xs text-[#71839c]">
+                                {formatWaktu(
+                                  item.createdAt
+                                )}
+                              </p>
+                            </div>
+
+                          </li>
+                        )
+                      )}
+
+                    </ul>
+                  )}
+
+                </section>
+
+                <p className="text-right text-xs text-[#71839c]">
+                  Data laporan diperbarui:{" "}
+                  {formatWaktu(
+                    laporan.diperbaruiPada
+                  )}
+                </p>
+
+              </>
+
+            )}
+
+            {!laporan && laporanFeed.loading && (
+              <EmptyState text="Memuat statistik laporan formal..." />
+            )}
+
+          </>
+        )}
+
+      </div>
     </SatgasFrame>
   );
 }

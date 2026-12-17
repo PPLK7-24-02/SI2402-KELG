@@ -103,7 +103,7 @@ export type Notifikasi = Prisma.NotifikasiModel
 export type CCTV = Prisma.CCTVModel
 /**
  * Model RekamanCCTV
- *
+ * 
  */
 export type RekamanCCTV = Prisma.RekamanCCTVModel
 /**
@@ -126,3 +126,13 @@ export type BuktiCCTV = Prisma.BuktiCCTVModel
  * 
  */
 export type KontenEdukasi = Prisma.KontenEdukasiModel
+/**
+ * Model AiIngestReceipt
+ * 
+ */
+export type AiIngestReceipt = Prisma.AiIngestReceiptModel
+/**
+ * Model AiIncidentReview
+ * 
+ */
+export type AiIncidentReview = Prisma.AiIncidentReviewModel

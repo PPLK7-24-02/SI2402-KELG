@@ -6,6 +6,8 @@ import { Fragment, type ReactNode } from "react";
 import { Bell, ChevronRight, Menu } from "./icons";
 import { useSatgasShell } from "./SatgasShell";
 import type { SatgasSidebarInfo } from "./SidebarSatgas";
+import type { AiNotificationData } from "@/lib/ai/dto";
+import { useAiPolling } from "./useAiPolling";
 
 export type JejakHalaman = { label: string; href?: string };
 
@@ -31,6 +33,8 @@ export default function SatgasFrame({
   children: ReactNode;
 }) {
   const shell = useSatgasShell();
+  const aiNotifications = useAiPolling<AiNotificationData>("/api/satgas-ppks/incident-alert/notifications?limit=1", 15000);
+  const badgeValue = (aiNotifications.data?.unreadCount ?? 0) > 0 ? aiNotifications.data!.unreadCount : indikatorNotif;
   // Selama data halaman belum siap, pakai info petugas dari layout agar header tidak berkedip.
   const petugas = satgas ?? shell?.satgas ?? null;
 
@@ -79,12 +83,12 @@ export default function SatgasFrame({
             className="relative rounded-xl border border-[#e5edf2] bg-white p-2 text-[#60748b] transition hover:border-[#107b73] hover:text-[#107b73]"
           >
             <Bell className="h-5 w-5" />
-            {typeof indikatorNotif === "number" && indikatorNotif > 0 && (
+            {typeof badgeValue === "number" && badgeValue > 0 && (
               <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">
-                {indikatorNotif}
+                {badgeValue > 99 ? "99+" : badgeValue}
               </span>
             )}
-            {indikatorNotif === true && (
+            {badgeValue === true && (
               <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-red-500" />
             )}
           </Link>

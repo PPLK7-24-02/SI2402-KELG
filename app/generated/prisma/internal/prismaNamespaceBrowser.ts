@@ -67,7 +67,9 @@ export const ModelName = {
   DeteksiAI: 'DeteksiAI',
   IncidentAlert: 'IncidentAlert',
   BuktiCCTV: 'BuktiCCTV',
-  KontenEdukasi: 'KontenEdukasi'
+  KontenEdukasi: 'KontenEdukasi',
+  AiIngestReceipt: 'AiIngestReceipt',
+  AiIncidentReview: 'AiIncidentReview'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -318,12 +320,47 @@ export const KontenEdukasiScalarFieldEnum = {
 export type KontenEdukasiScalarFieldEnum = (typeof KontenEdukasiScalarFieldEnum)[keyof typeof KontenEdukasiScalarFieldEnum]
 
 
+export const AiIngestReceiptScalarFieldEnum = {
+  eventId: 'eventId',
+  payloadHash: 'payloadHash',
+  cctvId: 'cctvId',
+  jenisIsyarat: 'jenisIsyarat',
+  deteksiAIId: 'deteksiAIId',
+  incidentId: 'incidentId',
+  laporanId: 'laporanId',
+  disposition: 'disposition',
+  notificationCount: 'notificationCount',
+  payload: 'payload',
+  receivedAt: 'receivedAt'
+} as const
+
+export type AiIngestReceiptScalarFieldEnum = (typeof AiIngestReceiptScalarFieldEnum)[keyof typeof AiIngestReceiptScalarFieldEnum]
+
+
+export const AiIncidentReviewScalarFieldEnum = {
+  incidentId: 'incidentId',
+  satgasId: 'satgasId',
+  statusVerifikasi: 'statusVerifikasi',
+  catatan: 'catatan',
+  reviewedAt: 'reviewedAt'
+} as const
+
+export type AiIncidentReviewScalarFieldEnum = (typeof AiIncidentReviewScalarFieldEnum)[keyof typeof AiIncidentReviewScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
 } as const
 
 export type SortOrder = (typeof SortOrder)[keyof typeof SortOrder]
+
+
+export const JsonNullValueInput = {
+  JsonNull: JsonNull
+} as const
+
+export type JsonNullValueInput = (typeof JsonNullValueInput)[keyof typeof JsonNullValueInput]
 
 
 export const PelaporOrderByRelevanceFieldEnum = {
@@ -524,4 +561,43 @@ export const KontenEdukasiOrderByRelevanceFieldEnum = {
 } as const
 
 export type KontenEdukasiOrderByRelevanceFieldEnum = (typeof KontenEdukasiOrderByRelevanceFieldEnum)[keyof typeof KontenEdukasiOrderByRelevanceFieldEnum]
+
+
+export const JsonNullValueFilter = {
+  DbNull: DbNull,
+  JsonNull: JsonNull,
+  AnyNull: AnyNull
+} as const
+
+export type JsonNullValueFilter = (typeof JsonNullValueFilter)[keyof typeof JsonNullValueFilter]
+
+
+export const QueryMode = {
+  default: 'default',
+  insensitive: 'insensitive'
+} as const
+
+export type QueryMode = (typeof QueryMode)[keyof typeof QueryMode]
+
+
+export const AiIngestReceiptOrderByRelevanceFieldEnum = {
+  eventId: 'eventId',
+  payloadHash: 'payloadHash',
+  cctvId: 'cctvId',
+  jenisIsyarat: 'jenisIsyarat',
+  deteksiAIId: 'deteksiAIId',
+  incidentId: 'incidentId',
+  laporanId: 'laporanId'
+} as const
+
+export type AiIngestReceiptOrderByRelevanceFieldEnum = (typeof AiIngestReceiptOrderByRelevanceFieldEnum)[keyof typeof AiIngestReceiptOrderByRelevanceFieldEnum]
+
+
+export const AiIncidentReviewOrderByRelevanceFieldEnum = {
+  incidentId: 'incidentId',
+  satgasId: 'satgasId',
+  catatan: 'catatan'
+} as const
+
+export type AiIncidentReviewOrderByRelevanceFieldEnum = (typeof AiIncidentReviewOrderByRelevanceFieldEnum)[keyof typeof AiIncidentReviewOrderByRelevanceFieldEnum]
 

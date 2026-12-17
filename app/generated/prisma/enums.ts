@@ -112,3 +112,11 @@ export const StatusPengirimanIncident = {
 } as const
 
 export type StatusPengirimanIncident = (typeof StatusPengirimanIncident)[keyof typeof StatusPengirimanIncident]
+
+
+export const AiIngestDisposition = {
+  CREATED: 'CREATED',
+  GROUPED: 'GROUPED'
+} as const
+
+export type AiIngestDisposition = (typeof AiIngestDisposition)[keyof typeof AiIngestDisposition]

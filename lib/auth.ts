@@ -85,7 +85,7 @@ export const authOptions: NextAuthOptions = {
             },
           });
 
-          if (!pelapor) {
+          if (!pelapor || (pelapor.email === "ai-system@invalid.invalid" && pelapor.nimNip === "SYSTEM-AI")) {
             return null;
           }
 

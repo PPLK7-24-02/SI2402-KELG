@@ -32,7 +32,7 @@ export async function POST(request: Request) {
         });
     const user = pelapor ?? satgas;
 
-    if (!user) {
+    if (!user || (pelapor?.email === "ai-system@invalid.invalid" && pelapor.nimNip === "SYSTEM-AI")) {
       return NextResponse.json(
         { message: "Akun tidak ditemukan." },
         { status: 401 }

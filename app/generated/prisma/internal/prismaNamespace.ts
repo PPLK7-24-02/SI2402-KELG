@@ -413,7 +413,9 @@ export const ModelName = {
   DeteksiAI: 'DeteksiAI',
   IncidentAlert: 'IncidentAlert',
   BuktiCCTV: 'BuktiCCTV',
-  KontenEdukasi: 'KontenEdukasi'
+  KontenEdukasi: 'KontenEdukasi',
+  AiIngestReceipt: 'AiIngestReceipt',
+  AiIncidentReview: 'AiIncidentReview'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -429,7 +431,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "pelapor" | "satgasPPKS" | "kategoriKasus" | "lokasi" | "laporan" | "pihakTerlibat" | "buktiLaporan" | "permintaanInformasi" | "riwayatPenanganan" | "hasilPemeriksaan" | "notifikasi" | "cCTV" | "rekamanCCTV" | "deteksiAI" | "incidentAlert" | "buktiCCTV" | "kontenEdukasi"
+    modelProps: "pelapor" | "satgasPPKS" | "kategoriKasus" | "lokasi" | "laporan" | "pihakTerlibat" | "buktiLaporan" | "permintaanInformasi" | "riwayatPenanganan" | "hasilPemeriksaan" | "notifikasi" | "cCTV" | "rekamanCCTV" | "deteksiAI" | "incidentAlert" | "buktiCCTV" | "kontenEdukasi" | "aiIngestReceipt" | "aiIncidentReview"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -1555,6 +1557,138 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    AiIngestReceipt: {
+      payload: Prisma.$AiIngestReceiptPayload<ExtArgs>
+      fields: Prisma.AiIngestReceiptFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.AiIngestReceiptFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiIngestReceiptPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.AiIngestReceiptFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiIngestReceiptPayload>
+        }
+        findFirst: {
+          args: Prisma.AiIngestReceiptFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiIngestReceiptPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.AiIngestReceiptFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiIngestReceiptPayload>
+        }
+        findMany: {
+          args: Prisma.AiIngestReceiptFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiIngestReceiptPayload>[]
+        }
+        create: {
+          args: Prisma.AiIngestReceiptCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiIngestReceiptPayload>
+        }
+        createMany: {
+          args: Prisma.AiIngestReceiptCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        delete: {
+          args: Prisma.AiIngestReceiptDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiIngestReceiptPayload>
+        }
+        update: {
+          args: Prisma.AiIngestReceiptUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiIngestReceiptPayload>
+        }
+        deleteMany: {
+          args: Prisma.AiIngestReceiptDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.AiIngestReceiptUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        upsert: {
+          args: Prisma.AiIngestReceiptUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiIngestReceiptPayload>
+        }
+        aggregate: {
+          args: Prisma.AiIngestReceiptAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateAiIngestReceipt>
+        }
+        groupBy: {
+          args: Prisma.AiIngestReceiptGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AiIngestReceiptGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.AiIngestReceiptCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AiIngestReceiptCountAggregateOutputType> | number
+        }
+      }
+    }
+    AiIncidentReview: {
+      payload: Prisma.$AiIncidentReviewPayload<ExtArgs>
+      fields: Prisma.AiIncidentReviewFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.AiIncidentReviewFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiIncidentReviewPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.AiIncidentReviewFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiIncidentReviewPayload>
+        }
+        findFirst: {
+          args: Prisma.AiIncidentReviewFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiIncidentReviewPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.AiIncidentReviewFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiIncidentReviewPayload>
+        }
+        findMany: {
+          args: Prisma.AiIncidentReviewFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiIncidentReviewPayload>[]
+        }
+        create: {
+          args: Prisma.AiIncidentReviewCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiIncidentReviewPayload>
+        }
+        createMany: {
+          args: Prisma.AiIncidentReviewCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        delete: {
+          args: Prisma.AiIncidentReviewDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiIncidentReviewPayload>
+        }
+        update: {
+          args: Prisma.AiIncidentReviewUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiIncidentReviewPayload>
+        }
+        deleteMany: {
+          args: Prisma.AiIncidentReviewDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.AiIncidentReviewUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        upsert: {
+          args: Prisma.AiIncidentReviewUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$AiIncidentReviewPayload>
+        }
+        aggregate: {
+          args: Prisma.AiIncidentReviewAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateAiIncidentReview>
+        }
+        groupBy: {
+          args: Prisma.AiIncidentReviewGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AiIncidentReviewGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.AiIncidentReviewCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AiIncidentReviewCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -1826,12 +1960,47 @@ export const KontenEdukasiScalarFieldEnum = {
 export type KontenEdukasiScalarFieldEnum = (typeof KontenEdukasiScalarFieldEnum)[keyof typeof KontenEdukasiScalarFieldEnum]
 
 
+export const AiIngestReceiptScalarFieldEnum = {
+  eventId: 'eventId',
+  payloadHash: 'payloadHash',
+  cctvId: 'cctvId',
+  jenisIsyarat: 'jenisIsyarat',
+  deteksiAIId: 'deteksiAIId',
+  incidentId: 'incidentId',
+  laporanId: 'laporanId',
+  disposition: 'disposition',
+  notificationCount: 'notificationCount',
+  payload: 'payload',
+  receivedAt: 'receivedAt'
+} as const
+
+export type AiIngestReceiptScalarFieldEnum = (typeof AiIngestReceiptScalarFieldEnum)[keyof typeof AiIngestReceiptScalarFieldEnum]
+
+
+export const AiIncidentReviewScalarFieldEnum = {
+  incidentId: 'incidentId',
+  satgasId: 'satgasId',
+  statusVerifikasi: 'statusVerifikasi',
+  catatan: 'catatan',
+  reviewedAt: 'reviewedAt'
+} as const
+
+export type AiIncidentReviewScalarFieldEnum = (typeof AiIncidentReviewScalarFieldEnum)[keyof typeof AiIncidentReviewScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
 } as const
 
 export type SortOrder = (typeof SortOrder)[keyof typeof SortOrder]
+
+
+export const JsonNullValueInput = {
+  JsonNull: JsonNull
+} as const
+
+export type JsonNullValueInput = (typeof JsonNullValueInput)[keyof typeof JsonNullValueInput]
 
 
 export const PelaporOrderByRelevanceFieldEnum = {
@@ -2034,6 +2203,45 @@ export const KontenEdukasiOrderByRelevanceFieldEnum = {
 export type KontenEdukasiOrderByRelevanceFieldEnum = (typeof KontenEdukasiOrderByRelevanceFieldEnum)[keyof typeof KontenEdukasiOrderByRelevanceFieldEnum]
 
 
+export const JsonNullValueFilter = {
+  DbNull: DbNull,
+  JsonNull: JsonNull,
+  AnyNull: AnyNull
+} as const
+
+export type JsonNullValueFilter = (typeof JsonNullValueFilter)[keyof typeof JsonNullValueFilter]
+
+
+export const QueryMode = {
+  default: 'default',
+  insensitive: 'insensitive'
+} as const
+
+export type QueryMode = (typeof QueryMode)[keyof typeof QueryMode]
+
+
+export const AiIngestReceiptOrderByRelevanceFieldEnum = {
+  eventId: 'eventId',
+  payloadHash: 'payloadHash',
+  cctvId: 'cctvId',
+  jenisIsyarat: 'jenisIsyarat',
+  deteksiAIId: 'deteksiAIId',
+  incidentId: 'incidentId',
+  laporanId: 'laporanId'
+} as const
+
+export type AiIngestReceiptOrderByRelevanceFieldEnum = (typeof AiIngestReceiptOrderByRelevanceFieldEnum)[keyof typeof AiIngestReceiptOrderByRelevanceFieldEnum]
+
+
+export const AiIncidentReviewOrderByRelevanceFieldEnum = {
+  incidentId: 'incidentId',
+  satgasId: 'satgasId',
+  catatan: 'catatan'
+} as const
+
+export type AiIncidentReviewOrderByRelevanceFieldEnum = (typeof AiIncidentReviewOrderByRelevanceFieldEnum)[keyof typeof AiIncidentReviewOrderByRelevanceFieldEnum]
+
+
 
 /**
  * Field references
@@ -2146,9 +2354,37 @@ export type EnumStatusEdukasiFieldRefInput<$PrismaModel> = FieldRefInputType<$Pr
 
 
 /**
+ * Reference to a field of type 'AiIngestDisposition'
+ */
+export type EnumAiIngestDispositionFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'AiIngestDisposition'>
+    
+
+
+/**
  * Reference to a field of type 'Int'
  */
 export type IntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int'>
+    
+
+
+/**
+ * Reference to a field of type 'Json'
+ */
+export type JsonFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Json'>
+    
+
+
+/**
+ * Reference to a field of type 'QueryMode'
+ */
+export type EnumQueryModeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'QueryMode'>
+    
+
+
+/**
+ * Reference to a field of type 'Float'
+ */
+export type FloatFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Float'>
     
 
 /**
@@ -2319,6 +2555,8 @@ export type GlobalOmitConfig = {
   incidentAlert?: Prisma.IncidentAlertOmit
   buktiCCTV?: Prisma.BuktiCCTVOmit
   kontenEdukasi?: Prisma.KontenEdukasiOmit
+  aiIngestReceipt?: Prisma.AiIngestReceiptOmit
+  aiIncidentReview?: Prisma.AiIncidentReviewOmit
 }
 
 /* Types for Logging */

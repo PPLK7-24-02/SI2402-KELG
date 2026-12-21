@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useReducer, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { FolderOpen, ShieldCheck, Video } from "../components/icons";
 import { formatWib, resultsSchema, searchSchema, wibRange, type Recording } from "./contracts";
 import { initialRecordingState, recordingReducer } from "./recording-state";
@@ -9,6 +10,24 @@ import { CAPTURE_CAMERA_ID } from "./capture-policy";
 export type RecordingContext = { laporanId: string; nomorKasus: string; cctvId: string; kodeKamera: string; posisi: string; namaGedung: string; area: string };
 const api = "/api/satgas-ppks/monitoring-cctv/rekaman";
 const card = "rounded-2xl border border-[#dce7ed] bg-white shadow-sm";
+
+function wibDateTime(iso: string) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(iso));
+  const value = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  const date = `${value("year")}-${value("month")}-${value("day")}`;
+  const time = `${value("hour")}:${value("minute")}:${value("second")}`;
+  return { date, dateTime: `${date}T${time}` };
+}
 
 function RecordingPlayer({ item, laporanId }: { item: Recording; laporanId: string }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -34,6 +53,7 @@ function RecordingPlayer({ item, laporanId }: { item: Recording; laporanId: stri
 }
 
 export default function RecordingWorkspace({ context, children }: { context: RecordingContext | null; children: ReactNode }) {
+  const router = useRouter();
   const [state, dispatch] = useReducer(recordingReducer, initialRecordingState);
   const request = useRef(0);
   const pending = useRef<AbortController | null>(null);
@@ -68,13 +88,29 @@ export default function RecordingWorkspace({ context, children }: { context: Rec
         </section>
         <section className={`${card} p-5`} aria-label="Informasi rekaman terpilih"><h2 className="font-bold">Informasi rekaman terpilih</h2>{selected && context ? <dl className="mt-4 grid gap-5 text-sm sm:grid-cols-2"><div><dt className="text-[#60748b]">Nomor kasus</dt><dd className="mt-1 font-semibold">{context.nomorKasus}</dd></div><div><dt className="text-[#60748b]">Kamera dan lokasi</dt><dd className="mt-1 font-semibold">{context.kodeKamera} · {context.namaGedung} · {context.area}</dd></div><div className="sm:col-span-2"><dt className="text-[#60748b]">Periode rekaman (WIB)</dt><dd className="mt-1 font-semibold">{formatWib(selected.waktuMulai)} – {formatWib(selected.waktuAkhir)}</dd></div>{selected.isSimulasi && <div className="sm:col-span-2 rounded-lg bg-amber-50 p-3 font-semibold text-amber-800">Rekaman simulasi · video sintetis, bukan CCTV kampus.</div>}</dl> : <p className="mt-3 text-sm text-[#60748b]">Belum ada rekaman yang dipilih.</p>}
           {selected && context && <div className="mt-5 border-t border-[#dce7ed] pt-4">
-            {/* TODO: Integrasikan route Pengelolaan Bukti CCTV bersama pemilik fitur,
-                dengan selected.idRekaman sebagai ID rekaman terpilih. */}
-            <button type="button" disabled title="Menunggu integrasi Pengelolaan Bukti CCTV" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#107b73] px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">
+            <button
+              type="button"
+              onClick={() => {
+                const mulai = wibDateTime(selected.waktuMulai);
+                const akhir = wibDateTime(selected.waktuAkhir);
+                const params = new URLSearchParams({
+                  nomorKasus: context.nomorKasus,
+                  cctvId: context.cctvId,
+                  kodeKamera: context.kodeKamera,
+                  lokasi: `${context.namaGedung} · ${context.area}`,
+                  tanggalRekaman: mulai.date,
+                  periodeMulai: mulai.dateTime,
+                  periodeAkhir: akhir.dateTime,
+                  fileUrl: `${api}/${encodeURIComponent(selected.idRekaman)}/video?${new URLSearchParams({ laporanId: context.laporanId })}`,
+                  idRekaman: selected.idRekaman,
+                });
+                router.push(`/satgas-ppks/pengelolaan-bukti?${params}`);
+              }}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#107b73] px-4 py-3 text-sm font-semibold text-white"
+            >
               <FolderOpen className="h-4 w-4" aria-hidden="true" />
               Tandai sebagai Bukti
             </button>
-            <p className="mt-2 text-xs text-[#60748b]">Belum tersedia. Menunggu integrasi Pengelolaan Bukti CCTV.</p>
           </div>}
         </section>
         <section className={`${card} p-5`} aria-label="Hasil pencarian rekaman" aria-live="polite"><h2 className="font-bold">Hasil pencarian</h2>

@@ -44,6 +44,7 @@ function playerHarness(item) {
   const scopedRequire = (name) => {
     if (name === "react") return hooks;
     if (name === "react/jsx-runtime") return require(name);
+    if (name === "next/navigation") return { useRouter: () => ({ push: () => {} }) };
     if (name === "../components/icons") return {};
     if (name === "./camera-demo-panel") return { __esModule: true, default: () => null };
     if (name === "./contracts" || name === "./recording-state" || name === "./capture-policy") return harness().load(name.slice(2) + ".ts");
@@ -92,9 +93,11 @@ test("switching 19:30 -> 19:35 releases the old player and preserves the new sou
 function evidencePlaceholder(selected, hasContext = true) {
   const state = { filters: { tanggal: "", mulai: "", akhir: "" }, request: 1, phase: "ready", items: selected ? [records[0]] : [], selectedId: selected ? "a1" : null };
   const compiledModule = { exports: {} };
+  const pushes = [];
   const scopedRequire = (name) => {
     if (name === "react") return { useReducer: () => [state, () => {}], useRef: () => ({ current: null }), useEffect: () => {}, useState: (initial) => [initial, () => {}] };
     if (name === "react/jsx-runtime") return require(name);
+    if (name === "next/navigation") return { useRouter: () => ({ push: (url) => pushes.push(url) }) };
     if (name === "../components/icons") return { FolderOpen: "svg", ShieldCheck: "svg", Video: "svg" };
     if (name === "./camera-demo-panel") return { __esModule: true, default: () => null };
     if (["./contracts", "./recording-state", "./capture-policy"].includes(name)) return harness().load(name.slice(2) + ".ts");
@@ -109,17 +112,22 @@ function evidencePlaceholder(selected, hasContext = true) {
     return [node, ...[node.props?.children].flat(Infinity).flatMap(nodes)];
   }
   const section = nodes(tree).find((node) => node.type === "section" && node.props["aria-label"] === "Informasi rekaman terpilih");
-  return nodes(section).find((node) => node.type === "button" && [node.props.children].flat().includes("Tandai sebagai Bukti"));
+  return { button: nodes(section).find((node) => node.type === "button" && [node.props.children].flat().includes("Tandai sebagai Bukti")), pushes };
 }
-test("evidence placeholder is disabled in selected recording information, without navigation or request handlers", () => {
-  const button = evidencePlaceholder(true);
-  assert.ok(button); assert.equal(button.props.type, "button"); assert.equal(button.props.disabled, true);
-  assert.equal(button.props.onClick, undefined); assert.equal(button.props.href, undefined);
+test("evidence button navigates to evidence management with selected recording context", () => {
+  const { button, pushes } = evidencePlaceholder(true);
+  assert.ok(button); assert.equal(button.props.type, "button"); assert.equal(button.props.disabled, undefined);
+  assert.equal(typeof button.props.onClick, "function"); assert.equal(button.props.href, undefined);
   assert.match(button.props.className, /bg-\[#107b73\]/);
+  button.props.onClick();
+  assert.equal(pushes.length, 1);
+  assert.match(pushes[0], /^\/satgas-ppks\/pengelolaan-bukti\?/);
+  assert.match(pushes[0], /nomorKasus=SYNTHETIC/);
+  assert.match(pushes[0], /idRekaman=a1/);
 });
 test("evidence placeholder is absent before selecting a recording or when case context is gone", () => {
-  assert.equal(evidencePlaceholder(false), undefined);
-  assert.equal(evidencePlaceholder(true, false), undefined);
+  assert.equal(evidencePlaceholder(false).button, undefined);
+  assert.equal(evidencePlaceholder(true, false).button, undefined);
 });
 
 function harness(options = {}) {

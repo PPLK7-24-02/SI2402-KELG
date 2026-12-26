@@ -11,7 +11,6 @@ import {
   ClipboardCheck,
   FileText,
   FolderOpen,
-  History,
   LayoutDashboard,
   LogOut,
   ShieldCheck,
@@ -29,7 +28,6 @@ const NAV_ITEMS = [
   { href: "/satgas-ppks/pengelolaan-bukti", label: "Pengelolaan Bukti", icon: FolderOpen },
   { href: "/satgas-ppks/incident-alert", label: "Incident Alert AI", icon: Siren },
   { href: "/satgas-ppks/us-05", label: "Hasil Pemeriksaan", icon: ClipboardCheck },
-  { href: "/satgas-ppks/riwayat-penanganan", label: "Riwayat Penanganan", icon: History },
   { href: "/satgas-ppks/statistik-kasus", label: "Statistik Kasus", icon: BarChart2 },
   { href: "/satgas-ppks/manajemen-edukasi", label: "Manajemen Edukasi", icon: BookOpen },
 ];

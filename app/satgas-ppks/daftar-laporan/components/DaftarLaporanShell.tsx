@@ -2,8 +2,16 @@
 
 import Link from "next/link";
 import { useState, useMemo } from "react";
-import type { LaporanRow, SatgasInfo } from "./types";
+import type { LaporanRow, OpsiFilter, SatgasInfo } from "./types";
 import SatgasFrame from "../../components/SatgasFrame";
+import FilterPencarianKasus from "./FilterPencarianKasus";
+import {
+  KRITERIA_KOSONG,
+  LABEL_KEPUTUSAN,
+  adaFilterAktif,
+  saringLaporan,
+  type KriteriaFilter,
+} from "./filter-kasus";
 import {
   ShieldCheck,
   FileText,
@@ -12,8 +20,6 @@ import {
   Clock,
   CheckCircle,
   XCircle,
-  Search,
-  RefreshCw,
   ArrowRight,
 } from "./icons";
 
@@ -21,6 +27,9 @@ interface Props {
   laporan: LaporanRow[];
   satgas: SatgasInfo;
   gagalMemuat?: boolean;
+  // US-16: pilihan dropdown filter
+  opsiKategori?: OpsiFilter[];
+  opsiLokasi?: OpsiFilter[];
 }
 
 const STATUS_CONFIG: Record<
@@ -128,28 +137,25 @@ function NeedsAttentionBadge({ status }: { status: string }) {
   return null;
 }
 
-export default function DaftarLaporanShell({ laporan, satgas, gagalMemuat = false }: Props) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [filterStatus, setFilterStatus] = useState("SEMUA");
-  const [filterUrgensi, setFilterUrgensi] = useState("SEMUA");
+export default function DaftarLaporanShell({
+  laporan,
+  satgas,
+  gagalMemuat = false,
+  opsiKategori = [],
+  opsiLokasi = [],
+}: Props) {
+  // US-16: semua filter digabung dalam satu objek kriteria.
+  const [kriteria, setKriteria] = useState<KriteriaFilter>(KRITERIA_KOSONG);
   const [currentPage, setCurrentPage] = useState(1);
   const PER_PAGE = 10;
 
-  const filtered = useMemo(() => {
-    return laporan.filter((l) => {
-      const q = searchQuery.toLowerCase();
-      const matchQuery =
-        !q ||
-        l.nomorKasus.toLowerCase().includes(q) ||
-        l.kategori.nama.toLowerCase().includes(q) ||
-        l.lokasi.namaGedung.toLowerCase().includes(q);
-      const matchStatus =
-        filterStatus === "SEMUA" || l.status === filterStatus;
-      const matchUrgensi =
-        filterUrgensi === "SEMUA" || l.tingkatUrgensi === filterUrgensi;
-      return matchQuery && matchStatus && matchUrgensi;
-    });
-  }, [laporan, searchQuery, filterStatus, filterUrgensi]);
+  const filterAktif = adaFilterAktif(kriteria);
+  const filtered = useMemo(() => saringLaporan(laporan, kriteria), [laporan, kriteria]);
+
+  const ubahKriteria = (perubahan: Partial<KriteriaFilter>) => {
+    setKriteria((k) => ({ ...k, ...perubahan }));
+    setCurrentPage(1);
+  };
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
   const paginated = filtered.slice(
@@ -162,9 +168,7 @@ export default function DaftarLaporanShell({ laporan, satgas, gagalMemuat = fals
   ).length;
 
   const handleReset = () => {
-    setSearchQuery("");
-    setFilterStatus("SEMUA");
-    setFilterUrgensi("SEMUA");
+    setKriteria(KRITERIA_KOSONG);
     setCurrentPage(1);
   };
 
@@ -252,66 +256,16 @@ export default function DaftarLaporanShell({ laporan, satgas, gagalMemuat = fals
             ))}
           </div>
 
-          {/* Filter & search */}
-          <div className="mb-5 rounded-2xl border border-[#e5edf2] bg-white p-4 shadow-sm">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a0afbd]" />
-                <input
-                  id="input-search-laporan"
-                  type="text"
-                  placeholder="Cari nomor kasus, kategori, atau lokasi..."
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                  className="h-10 w-full rounded-xl border border-[#dce6ec] pl-9 pr-3 text-sm text-[#193652] outline-none placeholder:text-[#a0afbd] focus:border-[#107b73] focus:ring-2 focus:ring-[#107b73]/20"
-                />
-              </div>
-
-              <select
-                id="select-filter-status"
-                value={filterStatus}
-                onChange={(e) => {
-                  setFilterStatus(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className="h-10 rounded-xl border border-[#dce6ec] bg-white px-3 text-sm text-[#193652] outline-none focus:border-[#107b73] focus:ring-2 focus:ring-[#107b73]/20"
-              >
-                <option value="SEMUA">Semua Status</option>
-                {Object.entries(STATUS_CONFIG).map(([key, val]) => (
-                  <option key={key} value={key}>{val.label}</option>
-                ))}
-              </select>
-
-              <select
-                id="select-filter-urgensi"
-                value={filterUrgensi}
-                onChange={(e) => {
-                  setFilterUrgensi(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className="h-10 rounded-xl border border-[#dce6ec] bg-white px-3 text-sm text-[#193652] outline-none focus:border-[#107b73] focus:ring-2 focus:ring-[#107b73]/20"
-              >
-                <option value="SEMUA">Semua Urgensi</option>
-                {Object.entries(URGENSI_CONFIG).map(([key, val]) => (
-                  <option key={key} value={key}>{val.label}</option>
-                ))}
-              </select>
-
-              {(searchQuery || filterStatus !== "SEMUA" || filterUrgensi !== "SEMUA") && (
-                <button
-                  id="btn-reset-filter"
-                  onClick={handleReset}
-                  className="flex h-10 items-center gap-2 rounded-xl border border-[#dce6ec] px-3 text-sm font-medium text-[#60748b] transition hover:border-[#107b73] hover:text-[#107b73]"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Reset
-                </button>
-              )}
-            </div>
-          </div>
+          {/* Filter & search (US-16) */}
+          <FilterPencarianKasus
+            kriteria={kriteria}
+            onUbah={ubahKriteria}
+            onReset={handleReset}
+            opsiKategori={opsiKategori}
+            opsiLokasi={opsiLokasi}
+            opsiStatus={Object.entries(STATUS_CONFIG).map(([value, v]) => ({ value, label: v.label }))}
+            opsiUrgensi={Object.entries(URGENSI_CONFIG).map(([value, v]) => ({ value, label: v.label }))}
+          />
 
           {/* Daftar laporan header */}
           <div className="mb-3 flex items-center justify-between">
@@ -319,7 +273,7 @@ export default function DaftarLaporanShell({ laporan, satgas, gagalMemuat = fals
               <h2 className="text-base font-bold text-[#193652]">Daftar laporan</h2>
               <p className="text-xs text-[#71839c]">
                 {filtered.length} laporan ditemukan
-                {(searchQuery || filterStatus !== "SEMUA" || filterUrgensi !== "SEMUA") && (
+                {filterAktif && (
                   <span className="ml-1 text-[#107b73]">(difilter)</span>
                 )}
               </p>
@@ -336,7 +290,7 @@ export default function DaftarLaporanShell({ laporan, satgas, gagalMemuat = fals
               <div className="flex flex-col items-center justify-center gap-3 py-20 text-[#a0afbd]">
                 <FileText className="h-12 w-12 opacity-30" />
                 <p className="text-sm font-medium">Tidak ada laporan ditemukan</p>
-                {(searchQuery || filterStatus !== "SEMUA" || filterUrgensi !== "SEMUA") && (
+                {filterAktif && (
                   <button
                     onClick={handleReset}
                     className="mt-1 text-xs font-semibold text-[#107b73] hover:underline"
@@ -347,7 +301,7 @@ export default function DaftarLaporanShell({ laporan, satgas, gagalMemuat = fals
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[860px] border-collapse text-sm">
+                <table className="w-full min-w-250 border-collapse text-sm">
                   <thead>
                     <tr className="border-b border-[#e5edf2] bg-[#f8fafc]">
                       {[
@@ -358,6 +312,7 @@ export default function DaftarLaporanShell({ laporan, satgas, gagalMemuat = fals
                         "PELAPOR / IDENTITAS",
                         "TINGKAT URGENSI",
                         "STATUS",
+                        "HASIL PENANGANAN",
                         "AKSI",
                       ].map((h) => (
                         <th
@@ -440,6 +395,22 @@ export default function DaftarLaporanShell({ laporan, satgas, gagalMemuat = fals
                         {/* Status */}
                         <td className="px-4 py-3.5">
                           <StatusBadge status={row.status} />
+                        </td>
+
+                        {/* Hasil penanganan (US-16) */}
+                        <td className="max-w-50 px-4 py-3.5">
+                          {row.hasilTerakhir ? (
+                            <>
+                              <span className="line-clamp-2 text-[13px] font-medium text-[#193652]">
+                                {row.hasilTerakhir.tindakLanjut}
+                              </span>
+                              <p className="text-[11px] text-[#a0afbd]">
+                                {LABEL_KEPUTUSAN[row.hasilTerakhir.keputusan] ?? row.hasilTerakhir.keputusan}
+                              </p>
+                            </>
+                          ) : (
+                            <span className="text-xs italic text-[#a0afbd]">Belum tersedia</span>
+                          )}
                         </td>
 
                         {/* Aksi */}

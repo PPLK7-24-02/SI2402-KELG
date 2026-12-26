@@ -1427,7 +1427,7 @@ export default function DashboardMonitoring({
                     </div>
 
                     <Link
-                      href="/satgas-ppks/riwayat-penanganan"
+                      href="/satgas-ppks/daftar-laporan"
                       className={LINK_BUTTON}
                     >
                       Lihat Riwayat
